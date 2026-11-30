@@ -130,8 +130,12 @@ ansible/playbooks/roles/stress_test/files/publisher-stress-test-publishers.json
 ansible/playbooks/roles/lazer/vars/stress_test_generated.yaml
 storybook-static/
 
-# Claude
-.claude/
+# Claude: local state stays untracked. Shared verify-* skills live in
+# <dir>/.agents/skills/; <dir>/.claude/skills/ holds only symlinks to them.
+**/.claude/*
+!**/.claude/skills/
+**/.claude/skills/*
+!**/.claude/skills/verify-*
 planbot.md
 
 SPECULAR.md
