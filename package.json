@@ -135,6 +135,7 @@
     "p-limit": "7.3.3",
     "papaparse": "5.7.0",
     "pino": "10.4.0",
+    "playwright-core": "1.63.0",
     "postcss": "8.5.32",
     "posthog-js": "1.447.12",
     "posthog-node": "5.68.2",
