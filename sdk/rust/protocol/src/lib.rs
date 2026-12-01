@@ -120,6 +120,7 @@ pub enum PriceFeedProperty {
     EmaPrice,
     EmaConfidence,
     FeedUpdateTimestamp,
+    UpdateMarketSession,
     // More fields may be added later.
 }
 

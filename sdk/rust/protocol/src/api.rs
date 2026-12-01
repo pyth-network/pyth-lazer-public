@@ -687,6 +687,12 @@ pub struct ParsedFeedPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(default)]
     pub feed_update_timestamp: Option<TimestampUs>,
+    /// Market session at `feed_update_timestamp`. Differs from `market_session` while a price is
+    /// carried forward. Only present if the `updateMarketSession` property was specified in the
+    /// `SubscriptionRequest` and the value is available for this price feed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub update_market_session: Option<MarketSession>,
     // More fields may be added later.
 }
 
@@ -711,6 +717,7 @@ impl ParsedFeedPayload {
             ema_price: None,
             ema_confidence: None,
             feed_update_timestamp: None,
+            update_market_session: None,
         };
         for &property in properties {
             match property {
@@ -753,6 +760,9 @@ impl ParsedFeedPayload {
                 PriceFeedProperty::FeedUpdateTimestamp => {
                     output.feed_update_timestamp = data.feed_update_timestamp;
                 }
+                PriceFeedProperty::UpdateMarketSession => {
+                    output.update_market_session = data.update_market_session;
+                }
             }
         }
         output
@@ -778,6 +788,7 @@ impl ParsedFeedPayload {
             ema_price: data.ema_price,
             ema_confidence: data.ema_confidence,
             feed_update_timestamp: data.feed_update_timestamp,
+            update_market_session: data.update_market_session,
         }
     }
 }
@@ -1452,5 +1463,38 @@ mod tests {
         // round-trip
         let deserialized: SignedGuardianSetUpgrade = serde_json::from_value(json).unwrap();
         assert_eq!(deserialized, upgrade);
+    }
+
+    #[test]
+    fn update_market_session_is_sent_only_when_requested() {
+        let data = AggregatedPriceFeedData {
+            update_market_session: Some(MarketSession::PreMarket),
+            ..AggregatedPriceFeedData::empty(-8, MarketSession::Closed, TimestampUs::from_micros(1))
+        };
+
+        let requested = ParsedFeedPayload::new(
+            PriceFeedId(1),
+            &data,
+            &[
+                PriceFeedProperty::MarketSession,
+                PriceFeedProperty::UpdateMarketSession,
+            ],
+        );
+        assert_eq!(
+            serde_json::to_value(&requested).unwrap(),
+            json!({
+                "priceFeedId": 1,
+                "marketSession": "closed",
+                "updateMarketSession": "preMarket",
+            })
+        );
+
+        let not_requested =
+            ParsedFeedPayload::new(PriceFeedId(1), &data, &[PriceFeedProperty::MarketSession]);
+        assert_eq!(not_requested.update_market_session, None);
+        assert_eq!(
+            serde_json::from_value::<PriceFeedProperty>(json!("updateMarketSession")).unwrap(),
+            PriceFeedProperty::UpdateMarketSession
+        );
     }
 }

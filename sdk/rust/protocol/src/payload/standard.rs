@@ -47,6 +47,7 @@ pub enum PayloadPropertyValue {
     EmaPrice(Option<Price>),
     EmaConfidence(Option<Price>),
     FeedUpdateTimestamp(Option<TimestampUs>),
+    UpdateMarketSession(Option<MarketSession>),
 }
 
 impl TryFrom<(PriceFeedProperty, &ParsedFeedPayload)> for PayloadPropertyValue {
@@ -76,6 +77,9 @@ impl TryFrom<(PriceFeedProperty, &ParsedFeedPayload)> for PayloadPropertyValue {
             PriceFeedProperty::EmaConfidence => Self::EmaConfidence(feed.ema_confidence),
             PriceFeedProperty::FeedUpdateTimestamp => {
                 Self::FeedUpdateTimestamp(feed.feed_update_timestamp)
+            }
+            PriceFeedProperty::UpdateMarketSession => {
+                Self::UpdateMarketSession(feed.update_market_session)
             }
         })
     }
@@ -141,6 +145,11 @@ impl PayloadData {
                             PriceFeedProperty::FeedUpdateTimestamp => {
                                 PayloadPropertyValue::FeedUpdateTimestamp(
                                     feed.feed_update_timestamp,
+                                )
+                            }
+                            PriceFeedProperty::UpdateMarketSession => {
+                                PayloadPropertyValue::UpdateMarketSession(
+                                    feed.update_market_session,
                                 )
                             }
                         })
@@ -211,6 +220,16 @@ impl PayloadData {
                     PayloadPropertyValue::FeedUpdateTimestamp(feed_update_timestamp) => {
                         writer.write_u8(PriceFeedProperty::FeedUpdateTimestamp as u8)?;
                         write_option_timestamp::<BO>(&mut writer, *feed_update_timestamp)?;
+                    }
+                    PayloadPropertyValue::UpdateMarketSession(update_market_session) => {
+                        writer.write_u8(PriceFeedProperty::UpdateMarketSession as u8)?;
+                        match update_market_session {
+                            Some(session) => {
+                                writer.write_u8(1)?;
+                                writer.write_i16::<BO>((*session).into())?;
+                            }
+                            None => writer.write_u8(0)?,
+                        }
                     }
                 }
             }
@@ -289,6 +308,14 @@ impl PayloadData {
                         PayloadPropertyValue::FeedUpdateTimestamp(read_option_timestamp::<BO>(
                             &mut reader,
                         )?)
+                    }
+                    PriceFeedProperty::UpdateMarketSession => {
+                        let session = if reader.read_u8()? != 0 {
+                            Some(reader.read_i16::<BO>()?.try_into()?)
+                        } else {
+                            None
+                        };
+                        PayloadPropertyValue::UpdateMarketSession(session)
                     }
                 };
                 feed.properties.push(value);
@@ -399,10 +426,11 @@ mod tests {
     use crate::{
         api::MarketSession,
         message::SolanaMessage,
-        payload::{PayloadData, PayloadPropertyValue},
+        payload::{PayloadData, PayloadFeedData, PayloadPropertyValue},
         time::TimestampUs,
         ChannelId, Price, PriceFeedId,
     };
+    use byteorder::LE;
 
     #[test]
     fn parse_payload() {
@@ -468,5 +496,25 @@ mod tests {
                 1771339368200000
             )))
         );
+    }
+
+    #[test]
+    fn update_market_session_round_trips() {
+        for session in [Some(MarketSession::PreMarket), None] {
+            let payload = PayloadData {
+                timestamp_us: TimestampUs::from_micros(1771339368200000),
+                channel_id: ChannelId::FIXED_RATE_200,
+                feeds: vec![PayloadFeedData {
+                    feed_id: PriceFeedId(1),
+                    properties: vec![
+                        PayloadPropertyValue::UpdateMarketSession(session),
+                        PayloadPropertyValue::Exponent(-8),
+                    ],
+                }],
+            };
+            let mut bytes = Vec::new();
+            payload.serialize::<LE>(&mut bytes).unwrap();
+            assert_eq!(PayloadData::deserialize_slice_le(&bytes).unwrap(), payload);
+        }
     }
 }
