@@ -32,6 +32,7 @@
     "@opentelemetry/resources": "3.1.1",
     "@opentelemetry/sdk-logs": "3.1.1",
     "@phosphor-icons/react": "2.1.10",
+    "@posthog/mcp": "1.8.1",
     "@posthog/nextjs-config": "1.12.1",
     "@pulumi/aws": "7.54.0",
     "@pulumi/awsx": "3.13.0",
