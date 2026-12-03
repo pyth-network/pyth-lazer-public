@@ -225,6 +225,16 @@ message FeedMarketSchedule {
     optional ScheduleOverrides schedule_overrides = 6;
     // [optional] Configuration for filtering stale publisher prices at session start.
     optional StalePriceFilterConfig stale_price_filter = 7;
+    // [optional] Parts of the session with their own publisher list. While a window is
+    // active, its publisher_ids replace allowed_publisher_ids. Windows must not overlap.
+    repeated PublisherWindow publisher_windows = 8;
+}
+
+message PublisherWindow {
+    // [required] When the window is active, in Pythnet format.
+    optional string schedule = 1;
+    // [required] The publisher IDs allowed to publish while the window is active
+    repeated uint32 publisher_ids = 2;
 }
 
 // A single set of multisig keys.
