@@ -1,5 +1,9 @@
 # pyth-lazer-sdk - Changelog
 
+## 7.2.0
+
+- Add the **`updateMarketSession`** price feed property: the market session at `feedUpdateTimestamp`. It differs from `marketSession` only while a price is carried forward.
+
 ## 7.1.0
 
 - Add support for **`packedEvmEcdsa` payloads**.

@@ -32,7 +32,7 @@ pub enum MarketSession {
 /// Each field is `Option<T>` where `None` means the property was either not
 /// present in the payload or had an absent/zero value. For properties with an
 /// explicit "exists" flag on the wire (funding_rate, funding_timestamp,
-/// funding_rate_interval, feed_update_timestamp), `None` means the flag was
+/// funding_rate_interval, feed_update_timestamp, update_market_session), `None` means the flag was
 /// false or the property was not included.
 ///
 /// Signed integer fields (price, best_bid_price, best_ask_price, confidence,
@@ -54,6 +54,7 @@ pub struct Feed {
     pub ema_price: Option<i64>,
     pub ema_confidence: Option<i64>,
     pub feed_update_timestamp: Option<u64>,
+    pub update_market_session: Option<MarketSession>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -177,6 +178,7 @@ fn parse_feed(reader: &mut Reader) -> Result<Feed, ParseError> {
         ema_price: None,
         ema_confidence: None,
         feed_update_timestamp: None,
+        update_market_session: None,
     };
 
     for _ in 0..num_properties {
@@ -243,6 +245,13 @@ fn parse_feed(reader: &mut Reader) -> Result<Feed, ParseError> {
                 // FeedUpdateTimestamp: bool exists flag + u64
                 if reader.read_bool()? {
                     feed.feed_update_timestamp = Some(reader.read_le_u64()?);
+                }
+            }
+            13 => {
+                // UpdateMarketSession: bool exists flag + u16
+                if reader.read_bool()? {
+                    let raw = reader.read_le_u16()?;
+                    feed.update_market_session = Some(parse_market_session(raw)?);
                 }
             }
             _ => {
@@ -408,6 +417,26 @@ mod tests {
         assert_eq!(feed.ema_price, None);
         assert_eq!(feed.ema_confidence, None);
         assert_eq!(feed.feed_update_timestamp, Some(1_771_252_161_800_000));
+    }
+
+    #[test]
+    fn test_parse_update_market_session() {
+        let env = Env::default();
+        // One feed (id 1), market_session = closed, update_market_session = regular.
+        let present = Bytes::from_slice(
+            &env,
+            &hex_literal::hex!("75d3c7934067e9c7f14a060003010100000002" "090400" "0d010000"),
+        );
+        let feed = &parse_payload(&present).unwrap().feeds[0];
+        assert_eq!(feed.market_session, Some(MarketSession::Closed));
+        assert_eq!(feed.update_market_session, Some(MarketSession::Regular));
+
+        let absent = Bytes::from_slice(
+            &env,
+            &hex_literal::hex!("75d3c7934067e9c7f14a060003010100000001" "0d00"),
+        );
+        let feed = &parse_payload(&absent).unwrap().feeds[0];
+        assert_eq!(feed.update_market_session, None);
     }
 
     #[test]

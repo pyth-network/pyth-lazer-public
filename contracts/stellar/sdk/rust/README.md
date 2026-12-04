@@ -6,7 +6,7 @@ Rust SDK for consuming [Pyth Lazer](https://docs.pyth.network/lazer) price updat
 
 ```toml
 [dependencies]
-pyth-lazer-stellar-sdk = "0.4"
+pyth-lazer-stellar-sdk = "0.5"
 ```
 
 ## Usage

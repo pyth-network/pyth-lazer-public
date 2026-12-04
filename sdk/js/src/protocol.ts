@@ -19,7 +19,8 @@ export type PriceFeedProperty =
   | "marketSession"
   | "emaPrice"
   | "emaConfidence"
-  | "feedUpdateTimestamp";
+  | "feedUpdateTimestamp"
+  | "updateMarketSession";
 export type Channel =
   | "real_time"
   | "fixed_rate@50ms"
@@ -61,6 +62,7 @@ export type ParsedFeedPayload = {
   emaPrice?: string | undefined;
   emaConfidence?: number | undefined;
   feedUpdateTimestamp?: number | undefined;
+  updateMarketSession?: string | undefined;
 };
 
 export type ParsedPayload = {
