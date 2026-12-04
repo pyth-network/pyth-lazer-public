@@ -431,11 +431,11 @@ while_float = "warn"
 
 [patch.crates-io.libtailscale]
 git = "https://github.com/dourolabs/libtailscale-rs"
-rev = "af56c771164cc22f1d61f53464b375d034f4b524"
+rev = "1bf20ee8ef3ab7366fb7cbfd4707fc99fdacd50f"
 
 [patch.crates-io.libtailscale-sys]
 git = "https://github.com/dourolabs/libtailscale-rs"
-rev = "af56c771164cc22f1d61f53464b375d034f4b524"
+rev = "1bf20ee8ef3ab7366fb7cbfd4707fc99fdacd50f"
 
 [patch.crates-io.fefix]
 git = "https://github.com/dourolabs/ferrumfix.git"

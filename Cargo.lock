@@ -6186,9 +6186,9 @@ source = "git+https://github.com/dourolabs/ferrumfix.git?rev=e44dcea23307173f59d
 [[patch.unused]]
 name = "libtailscale"
 version = "0.2.2"
-source = "git+https://github.com/dourolabs/libtailscale-rs?rev=af56c771164cc22f1d61f53464b375d034f4b524#af56c771164cc22f1d61f53464b375d034f4b524"
+source = "git+https://github.com/dourolabs/libtailscale-rs?rev=1bf20ee8ef3ab7366fb7cbfd4707fc99fdacd50f#1bf20ee8ef3ab7366fb7cbfd4707fc99fdacd50f"
 
 [[patch.unused]]
 name = "libtailscale-sys"
 version = "0.2.2"
-source = "git+https://github.com/dourolabs/libtailscale-rs?rev=af56c771164cc22f1d61f53464b375d034f4b524#af56c771164cc22f1d61f53464b375d034f4b524"
+source = "git+https://github.com/dourolabs/libtailscale-rs?rev=1bf20ee8ef3ab7366fb7cbfd4707fc99fdacd50f#1bf20ee8ef3ab7366fb7cbfd4707fc99fdacd50f"
