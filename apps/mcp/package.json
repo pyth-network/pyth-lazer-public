@@ -25,7 +25,7 @@
   "repository": {
     "directory": "apps/mcp",
     "type": "git",
-    "url": "https://github.com/pyth-network/pyth-lazer"
+    "url": "https://github.com/pyth-network/pyth-lazer-public"
   },
   "scripts": {
     "build": "bun build ./src/http.ts ./src/index.ts --target node --format esm --packages external --outdir dist",

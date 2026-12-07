@@ -106,16 +106,15 @@ Every user brings their own Pyth Pro access token. It is required for `get_lates
 - A 401 means the token is invalid or expired. A 403 means the token is valid but your plan is not entitled to that feed; the error names the entitlement group required.
 - Only feeds in state `stable` return prices. Requested feeds that come back without a price (e.g. `beta` or `coming_soon` feeds, or a channel faster than the feed's `min_channel`) are listed in `missing_feed_ids`.
 
-## Analytics
+## Data the Hosted Server Collects
 
-When `POSTHOG_PROJECT_TOKEN` is set, the HTTP server sends one event for each tool call to PostHog. A local stdio server sends nothing.
+The hosted server at `https://mcp.pyth.network/mcp` records one analytics event for each tool call. Pyth uses these events to see how the tools are used and where they fail. A local server you run yourself sends nothing (see [Run the Server Locally](#run-the-server-locally)).
 
-- Each event holds the tool name, the arguments, the result and the client name. It also holds the last six characters of the caller's access token in `api_key_suffix`. The Terminal and the docs site name a key by the same six characters. Different keys can end in the same six characters, so the event also holds the SHA-256 hash of the token in `api_key_hash`. The hash is base64-encoded and identifies the key exactly. The Terminal's person property `pyth_pro_api_key_hash` holds the six characters and not this hash. For a call with a key, the event's `distinct_id` is the hash in `api_key_hash`, so PostHog shows the calls of one key as one person. That person has the property `api_key_suffix`. The server sets no name and no email on the person. The server does not check the key before it makes the person, because the Router gives the same answer for a key that is not active and for a value that is not a key, and a key that is not active must stay a person. A value that is not a key thus also becomes a person. A call with no key keeps the session ID as its `distinct_id`. For a failed call, the event holds the error message, which can include the reason that the Pyth Pro API gave. It also holds the server's failure category in `$mcp_error_type`, for example `missing_token` or `not_entitled`. The server replaces an `access_token` value, and each other string that looks like a key, with `[redacted]`. The PostHog SDK cuts a long text and adds `...` to its end, and the server also replaces the characters directly before that final `...`, because they can be the start of a key.
-- Every tool takes three more arguments: `context` (a few words on why the assistant calls the tool), `llm_model` and `conversation_id`. A call without them still succeeds.
-- The HTTP server lists one more tool, `send_feedback`, which the PostHog SDK adds. An assistant calls it to report a capability that no tool provides, a tool that failed or misled it, or a tool that worked well. Each call sends one `$mcp_feedback` event with the report text. It sends no request to the Pyth Pro API. PostHog shows the reports of the type `missing_capability` on the "Missing capabilities" tab of MCP analytics. The server replaces each string that looks like a key in the report text with `[redacted]`.
-- `initialize` returns an `Mcp-Session-Id` header. A client that sends the header back gets its calls in one session.
-- A call with no `Mcp-Session-Id` header and no `conversation_id` gets a second text block in its result: `{"conversation_id":"…"}`.
-- The server sends no event for the monitoring probe. It drops each event from a client named `pyth-synthetics`, and each `tools/list` event from a request with no `Mcp-Session-Id` header.
+- Each event holds the tool name, its arguments, its result and the client name. For a failed call, it also holds the error message and an error category such as `missing_token` or `not_entitled`.
+- Each event names your access token by its last six characters and by a SHA-256 hash of the token. It never holds the full token. The server replaces the `access_token` argument, and any other string that looks like a key, with `[redacted]`.
+- Every tool takes three optional arguments: `context` (a few words on why the assistant calls the tool), `llm_model` and `conversation_id`. A call without them still succeeds.
+- The hosted server also lists a `send_feedback` tool. An assistant calls it to report a missing capability, a tool that failed or misled it, or a tool that worked well. The report text goes to Pyth with the same redaction. It makes no request to the Pyth Pro API.
+- `initialize` returns an `Mcp-Session-Id` header. A client that sends the header back gets its calls grouped in one session. A call with no `Mcp-Session-Id` header and no `conversation_id` gets a second text block in its result: `{"conversation_id":"…"}`.
 
 ## Example Queries
 
@@ -129,15 +128,22 @@ Try these with any connected AI assistant:
 - "Show every BTC/USD price update in the 30 seconds after 14:30 UTC today"
 - "Which VIX futures contracts does Pyth have?"
 
-## Local Development
+## Run the Server Locally
 
-For contributors working on the MCP server itself.
+The source is published in the read-only mirror [pyth-lazer-public](https://github.com/pyth-network/pyth-lazer-public). You need [Bun](https://bun.sh) and Node.js 24.
 
 ### Build
 
 ```sh
+git clone https://github.com/pyth-network/pyth-lazer-public.git
+cd pyth-lazer-public
+bun install
 bun turbo run build --filter=@pythnetwork/mcp
 ```
+
+If you work on pyth-lazer itself, run the same two `bun` commands in your pyth-lazer checkout. The mirror is regenerated from pyth-lazer, so changes made only in the mirror are overwritten.
+
+To report a bug or request a feature, [open an issue on pyth-lazer-public](https://github.com/pyth-network/pyth-lazer-public/issues).
 
 ### MCP Inspector
 
@@ -149,7 +155,7 @@ npx @modelcontextprotocol/inspector --cli -- bun run apps/mcp/src/index.ts
 
 ### Local stdio config
 
-To connect a client to a local build via stdio:
+To connect a client to a local build via stdio, use the path to your clone in `args`:
 
 ```json
 {
@@ -165,18 +171,19 @@ To connect a client to a local build via stdio:
 
 ### Environment Variables
 
-| Variable                  | Default                    | Description                                                                                                |
-| ------------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `PYTH_CHANNEL`            | `fixed_rate@200ms`         | Default price channel: `real_time`, `fixed_rate@50ms`, `fixed_rate@200ms` or `fixed_rate@1000ms`           |
-| `PYTH_LOG_LEVEL`          | `info`                     | Log level (debug/info/warn/error)                                                                          |
-| `PYTH_REQUEST_TIMEOUT_MS` | `10000`                    | HTTP request timeout                                                                                       |
-| `PYTH_PRO_ACCESS_TOKEN`   | —                          | Your own token, **stdio only**. Ignored by the HTTP server.                                                |
-| `POSTHOG_PROJECT_TOKEN`   | —                          | PostHog project token for MCP analytics. Only the HTTP server reads it. Analytics is off when it is unset. |
-| `POSTHOG_HOST`            | `https://eu.i.posthog.com` | PostHog ingestion host for MCP analytics. Only the HTTP server reads it.                                   |
+| Variable                  | Default                    | Description                                                                                            |
+| ------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `PYTH_CHANNEL`            | `fixed_rate@200ms`         | Default price channel: `real_time`, `fixed_rate@50ms`, `fixed_rate@200ms` or `fixed_rate@1000ms`       |
+| `PYTH_LOG_LEVEL`          | `info`                     | Log level (debug/info/warn/error)                                                                      |
+| `PYTH_REQUEST_TIMEOUT_MS` | `10000`                    | HTTP request timeout                                                                                   |
+| `PYTH_PRO_ACCESS_TOKEN`   | —                          | Your own token, **stdio only**. Ignored by the HTTP server.                                            |
+| `POSTHOG_PROJECT_TOKEN`   | —                          | PostHog project token for analytics. Only the HTTP server reads it. Analytics is off when it is unset. |
+| `POSTHOG_HOST`            | `https://eu.i.posthog.com` | PostHog ingestion host for analytics. Only the HTTP server reads it.                                   |
 
 ## Links
 
 - [Pyth Pro Documentation](https://docs.pyth.network/price-feeds/pro)
 - [Get an API Key](https://docs.pyth.network/price-feeds/pro/acquire-api-key)
 - [Pricing](https://pyth.network/pricing)
-- [GitHub Repository](https://github.com/pyth-network/pyth-lazer/tree/main/apps/mcp)
+- [GitHub Repository](https://github.com/pyth-network/pyth-lazer-public/tree/main/apps/mcp)
+- [Report an Issue](https://github.com/pyth-network/pyth-lazer-public/issues)
