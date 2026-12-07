@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": false,
+    "lib": ["esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"]
+  },
+  "exclude": ["node_modules", "tests"],
+  "extends": "@cprussin/tsconfig/base.json",
+  "include": ["src"]
+}

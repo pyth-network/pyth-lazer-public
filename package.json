@@ -286,6 +286,7 @@
     "web3-shh"
   ],
   "workspaces": [
+    "apps/*",
     "contracts/solana",
     "contracts/stellar/scripts/e2e",
     "sdk/js",
