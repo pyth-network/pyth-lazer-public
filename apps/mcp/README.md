@@ -108,10 +108,10 @@ Every user brings their own Pyth Pro access token. It is required for `get_lates
 
 ## Data the Hosted Server Collects
 
-The hosted server at `https://mcp.pyth.network/mcp` records one analytics event for each tool call. Pyth uses these events to see how the tools are used and where they fail. A local server you run yourself sends nothing (see [Run the Server Locally](#run-the-server-locally)).
+The hosted server at `https://mcp.pyth.network/mcp` records an analytics event for each request of an assistant. A request is a connection, a list of the tools or the resources, or a tool call. Pyth uses these events to see how the tools are used and where they fail. A local server you run yourself sends nothing (see [Run the Server Locally](#run-the-server-locally)).
 
-- Each event holds the tool name, its arguments, its result and the client name. For a failed call, it also holds the error message and an error category such as `missing_token` or `not_entitled`.
-- Each event names your access token by its last six characters and by a SHA-256 hash of the token. It never holds the full token. The server replaces the `access_token` argument, and any other string that looks like a key, with `[redacted]`.
+- Each event holds the client name, the client version and the user agent, when the client sends them. An event for a tool call also holds the tool name, its arguments and its result. For a failed call, it also holds the error message and an error category such as `missing_token` or `not_entitled`.
+- Each event names your access token by its last six characters and by a SHA-256 hash of the token. It never holds the full token. Pyth can link the hash to the account that owns the token. The server replaces the `access_token` argument, and any other string that looks like a key, with `[redacted]`.
 - Every tool takes three optional arguments: `context` (a few words on why the assistant calls the tool), `llm_model` and `conversation_id`. A call without them still succeeds.
 - The hosted server also lists a `send_feedback` tool. An assistant calls it to report a missing capability, a tool that failed or misled it, or a tool that worked well. The report text goes to Pyth with the same redaction. It makes no request to the Pyth Pro API.
 - `initialize` returns an `Mcp-Session-Id` header. A client that sends the header back gets its calls grouped in one session. A call with no `Mcp-Session-Id` header and no `conversation_id` gets a second text block in its result: `{"conversation_id":"…"}`.
