@@ -188,6 +188,9 @@ message Feed {
     repeated FeedPublisherState publisher_latest_moved_price = 208;
     // [optional] Persisted staleness window state for stale-price filtering.
     optional StalenessStorageData staleness_storage_data = 209;
+    // [optional] Index in the session's `publisher_windows` of the window that was active at the
+    // last aggregation. Absent when no window was active.
+    optional uint32 active_publisher_window = 210;
 }
 
 // [optional] Accumulated data for EMA (exponential moving average) price or confidence interval.
