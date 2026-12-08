@@ -270,6 +270,7 @@
       "includes": [
         "apps/developer-hub/scripts/**",
         "contracts/solana/scripts/**",
+        "packages/api-client/scripts/**",
         "pulumi/**"
       ],
       "linter": {
