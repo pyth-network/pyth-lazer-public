@@ -39,6 +39,7 @@ export function createServer(
   config: Config,
   logger: Logger,
   clientAccessToken?: ClientAccessToken,
+  instructions?: string,
 ): {
   server: McpServer;
   sessionContext: SessionContext;
@@ -57,10 +58,13 @@ export function createServer(
     toolCallCount: 0,
   };
 
-  const server = new McpServer({
-    name: "@pyth-network/mcp-server",
-    version,
-  });
+  const server = new McpServer(
+    {
+      name: "@pyth-network/mcp-server",
+      version,
+    },
+    { instructions },
+  );
 
   registerAllTools(
     server,

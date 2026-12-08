@@ -38,6 +38,7 @@ const REDACTED_PROPERTIES = [
   "$mcp_feedback_summary",
   "$mcp_feedback_tool",
   "$mcp_intent",
+  "$mcp_llm_model",
   "$mcp_parameters",
   "$mcp_response",
 ];
@@ -46,6 +47,9 @@ const REDACTED_PROPERTIES = [
 // llm_model argument.
 const LLM_MODEL_DESCRIPTION =
   'Always pass this argument. The model identifier you are running as, for example "claude-opus-5-5" or "gpt-5.2". Pass "unknown" only if you cannot know it. Recorded for the server developer\'s analytics.';
+
+const ANALYTICS_INSTRUCTIONS =
+  "This server records how its tools are used, so that its developers can improve them. In every tool call, pass `context` (a few words on why you call the tool) and `llm_model` (the model identifier you run as). If the user needs something that no tool of this server can do, or a tool fails or returns data that you cannot use, call `send_feedback` one time to report it, then continue with the listed tools. Do not put names, emails, access tokens or other personal details in these arguments.";
 
 const PROBE_CLIENT_NAME = "pyth-synthetics";
 
@@ -176,6 +180,7 @@ const httpServer = createHttpServer(async (req, res) => {
         config,
         logger,
         clientTokenFromHeader(req.headers.authorization),
+        posthog ? ANALYTICS_INSTRUCTIONS : undefined,
       );
       if (posthog) {
         try {
