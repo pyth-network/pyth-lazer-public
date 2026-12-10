@@ -637,7 +637,7 @@
 
     "@pinojs/redact": ["@pinojs/redact@0.4.0", "", {}, "sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg=="],
 
-    "@posthog/core": ["@posthog/core@1.72.1", "", { "dependencies": { "@posthog/types": "^1.428.1" } }, "sha512-eV+sJHSLFx5d23e/BdQfhSpqK0HDLbAE85eYB9zsE9fXI2wcZFaU+mArOD4KAPWm47stEWT+HiJlHo0Z9whvJA=="],
+    "@posthog/core": ["@posthog/core@1.72.2", "", { "dependencies": { "@posthog/types": "^1.428.1" } }, "sha512-gdoyxbq4g2v/DSmJtJvunR0jwg7SveJueP8XLrYT0dyuQxEb9qvO0By7k/SeVf5gICfrsHsfPymSepFBAbwPCA=="],
 
     "@posthog/mcp": ["@posthog/mcp@1.8.1", "", { "dependencies": { "@posthog/core": "^1.69.2" }, "peerDependencies": { "@modelcontextprotocol/sdk": ">=1.26.0", "@modelcontextprotocol/server": ">=2.0.0", "posthog-node": "^5.0.0 || ^6.0.0" }, "optionalPeers": ["@modelcontextprotocol/sdk", "@modelcontextprotocol/server"] }, "sha512-9nJIyvwI8+CUiGG3d5Ul1IVd7HUvV9ATLi4xEaRm0MNE8oHKLBnwmSxSFylmGTv62lHmt118qe6orrmwORSfbg=="],
 
