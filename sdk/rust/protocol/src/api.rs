@@ -43,6 +43,12 @@ pub struct LatestPriceRequestRepr {
     pub parsed: bool,
     /// Channel determines frequency of updates.
     pub channel: Channel,
+    /// If true, feeds that are unknown, not entitled, or that do not support
+    /// `channel` are left out of the response, and the request fails only when
+    /// no feed is left. Otherwise, any such feed fails the request. Feeds that
+    /// are not stable are left out either way.
+    #[serde(default, alias = "ignoreInvalidFeedIds")]
+    pub ignore_invalid_feeds: bool,
 }
 
 #[cfg(feature = "utoipa")]
@@ -56,6 +62,7 @@ impl LatestPriceRequestRepr {
             json_binary_encoding: JsonBinaryEncoding::Hex,
             parsed: true,
             channel: Channel::RealTime,
+            ignore_invalid_feeds: false,
         }
     }
 }
@@ -128,6 +135,12 @@ pub struct PriceRequestRepr {
     pub parsed: bool,
     /// Channel determines frequency of updates.
     pub channel: Channel,
+    /// If true, feeds that are unknown, not entitled, not ready, or that do
+    /// not support `channel` are left out of the response, and the request
+    /// fails only when no feed is left. Otherwise, any such feed fails the
+    /// request.
+    #[serde(default, alias = "ignoreInvalidFeedIds")]
+    pub ignore_invalid_feeds: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
@@ -181,9 +194,46 @@ pub struct ReducePriceRequest {
     pub price_feed_ids: Vec<PriceFeedId>,
 }
 
-pub type LatestPriceResponse = JsonUpdate;
+/// Response of "Fetch latest price" and "Fetch price": the update, and the
+/// feeds that `ignoreInvalidFeeds` left out of it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+pub struct PriceUpdateResponse {
+    #[serde(flatten)]
+    pub update: JsonUpdate,
+    /// Feeds left out of the update, by reason. Present only when the request
+    /// set `ignoreInvalidFeeds` and at least one feed was left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ignored_invalid_feed_ids: Option<InvalidFeedSubscriptionDetails>,
+}
+
+impl From<JsonUpdate> for PriceUpdateResponse {
+    fn from(update: JsonUpdate) -> Self {
+        Self {
+            update,
+            ignored_invalid_feed_ids: None,
+        }
+    }
+}
+
+impl Deref for PriceUpdateResponse {
+    type Target = JsonUpdate;
+
+    fn deref(&self) -> &Self::Target {
+        &self.update
+    }
+}
+
+impl DerefMut for PriceUpdateResponse {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.update
+    }
+}
+
 pub type ReducePriceResponse = JsonUpdate;
-pub type PriceResponse = JsonUpdate;
+pub type LatestPriceResponse = PriceUpdateResponse;
+pub type PriceResponse = PriceUpdateResponse;
 
 pub fn default_parsed() -> bool {
     true
@@ -1193,6 +1243,7 @@ mod requested_payload_tests {
             json_binary_encoding: JsonBinaryEncoding::Hex,
             parsed: true,
             channel: Channel::RealTime,
+            ignore_invalid_feeds: false,
         });
         assert_eq!(
             latest.unwrap_err(),
@@ -1207,6 +1258,7 @@ mod requested_payload_tests {
             json_binary_encoding: JsonBinaryEncoding::Hex,
             parsed: true,
             channel: Channel::RealTime,
+            ignore_invalid_feeds: false,
         });
         assert_eq!(
             price.unwrap_err(),
@@ -1262,6 +1314,7 @@ mod requested_payload_tests {
             json_binary_encoding: JsonBinaryEncoding::Hex,
             parsed: true,
             channel: Channel::RealTime,
+            ignore_invalid_feeds: false,
         });
         assert_eq!(
             latest.unwrap_err(),
@@ -1277,6 +1330,7 @@ mod requested_payload_tests {
             json_binary_encoding: JsonBinaryEncoding::Hex,
             parsed: true,
             channel: Channel::RealTime,
+            ignore_invalid_feeds: false,
         })
         .unwrap();
         assert_eq!(price.payload_layout(), PayloadLayout::PackedEvm);
@@ -1496,5 +1550,96 @@ mod tests {
             serde_json::from_value::<PriceFeedProperty>(json!("updateMarketSession")).unwrap(),
             PriceFeedProperty::UpdateMarketSession
         );
+    }
+
+    fn legacy_price_update_body() -> serde_json::Value {
+        json!({
+            "parsed": {
+                "timestampUs": "1796868136850000",
+                "priceFeeds": [{"priceFeedId": 1, "price": "123"}]
+            },
+            "evm": {"encoding": "base64", "data": "KiKZmmUMusvAkgCL"}
+        })
+    }
+
+    fn parse<T: serde::de::DeserializeOwned>(body: &serde_json::Value) -> T {
+        serde_json::from_str(&body.to_string()).unwrap()
+    }
+
+    #[test]
+    fn a_price_update_response_with_nothing_ignored_serializes_as_its_json_update() {
+        let update: JsonUpdate = parse(&legacy_price_update_body());
+
+        let response = PriceUpdateResponse::from(update.clone());
+
+        assert_eq!(
+            serde_json::to_string(&response).unwrap(),
+            serde_json::to_string(&update).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&response).unwrap(),
+            legacy_price_update_body()
+        );
+    }
+
+    #[test]
+    fn a_price_update_response_reads_a_legacy_price_update_body() {
+        let response: PriceUpdateResponse = parse(&legacy_price_update_body());
+
+        assert_eq!(
+            response,
+            PriceUpdateResponse::from(parse::<JsonUpdate>(&legacy_price_update_body()))
+        );
+        assert_eq!(response.ignored_invalid_feed_ids, None);
+    }
+
+    #[test]
+    fn a_json_update_reads_a_body_that_lists_ignored_feeds() {
+        let mut body = legacy_price_update_body();
+        body["ignoredInvalidFeedIds"] = json!({
+            "unknownIds": [999999],
+            "unknownSymbols": [],
+            "unsupportedChannels": [11],
+            "unstable": [],
+            "notEntitled": []
+        });
+
+        let update: JsonUpdate = parse(&body);
+        let response: PriceUpdateResponse = parse(&body);
+
+        assert_eq!(update, parse::<JsonUpdate>(&legacy_price_update_body()));
+        assert_eq!(
+            response.ignored_invalid_feed_ids,
+            Some(InvalidFeedSubscriptionDetails {
+                unknown_ids: vec![PriceFeedId(999999)],
+                unknown_symbols: vec![],
+                unsupported_channels: vec![PriceFeedId(11)],
+                unstable: vec![],
+                not_entitled: vec![],
+            })
+        );
+        assert_eq!(serde_json::to_value(&response).unwrap(), body);
+    }
+
+    #[test]
+    fn a_request_without_ignore_invalid_feeds_does_not_ignore_them() {
+        let latest: LatestPriceRequest = serde_json::from_value(json!({
+            "priceFeedIds": [1],
+            "properties": ["price"],
+            "formats": [],
+            "channel": "fixed_rate@200ms"
+        }))
+        .unwrap();
+        let price: PriceRequest = serde_json::from_value(json!({
+            "priceFeedIds": [1],
+            "timestamp": 1_000_000,
+            "properties": ["price"],
+            "formats": [],
+            "channel": "fixed_rate@200ms"
+        }))
+        .unwrap();
+
+        assert!(!latest.ignore_invalid_feeds);
+        assert!(!price.ignore_invalid_feeds);
     }
 }
