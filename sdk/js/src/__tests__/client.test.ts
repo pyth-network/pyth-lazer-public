@@ -396,6 +396,7 @@ describe("PythLazerClient", () => {
         channel: "real_time",
         deliveryFormat: "json",
         formats: ["evm"],
+        ignoreInvalidFeeds: true,
         priceFeedIds: [1, 2, 3],
         properties: ["price"],
         subscriptionId: 1,
@@ -789,6 +790,13 @@ describe("PythLazerClient", () => {
     describe("getLatestPrice()", () => {
       it("should make authenticated POST request with correct body", async () => {
         const mockResponse = {
+          ignoredInvalidFeedIds: {
+            notEntitled: [],
+            unknownIds: [2],
+            unknownSymbols: [],
+            unstable: [],
+            unsupportedChannels: [],
+          },
           parsed: {
             priceFeeds: [{ price: "50000", priceFeedId: 1 }],
             timestampUs: "1234567890",
@@ -801,6 +809,7 @@ describe("PythLazerClient", () => {
         const params = {
           channel: "real_time" as const,
           formats: ["evm" as const],
+          ignoreInvalidFeeds: true,
           priceFeedIds: [1, 2],
           properties: ["price" as const],
         };
@@ -821,6 +830,7 @@ describe("PythLazerClient", () => {
         expect(headers.get("Content-Type")).toBe("application/json");
 
         expect(result).toEqual(mockResponse);
+        expect(result.ignoredInvalidFeedIds?.unknownIds).toEqual([2]);
       });
 
       it("should throw error on non-ok HTTP response", async () => {
@@ -832,6 +842,7 @@ describe("PythLazerClient", () => {
           client.getLatestPrice({
             channel: "real_time",
             formats: ["evm"],
+            ignoreInvalidFeeds: false,
             priceFeedIds: [1],
             properties: ["price"],
           }),
@@ -854,6 +865,7 @@ describe("PythLazerClient", () => {
         const params = {
           channel: "real_time" as const,
           formats: ["solana" as const],
+          ignoreInvalidFeeds: true,
           priceFeedIds: [1],
           properties: ["price" as const],
           timestamp: 1_234_567_890,
@@ -885,6 +897,7 @@ describe("PythLazerClient", () => {
           client.getPrice({
             channel: "real_time",
             formats: ["evm"],
+            ignoreInvalidFeeds: false,
             priceFeedIds: [1],
             properties: ["price"],
             timestamp: 1_234_567_890,

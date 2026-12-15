@@ -1,5 +1,14 @@
 # pyth-lazer-sdk - Changelog
 
+## 8.0.0
+
+Breaking changes that make every request choose what happens to invalid feeds:
+
+- **`ignoreInvalidFeeds` is now required** on `subscribe` requests, `getLatestPrice` and `getPrice`. `true` leaves out feeds that are unknown, not entitled, or not available on the channel, and reports them in the response. `false` fails the whole request. Prefer `true`.
+- **Renamed** the subscribe field `ignoreInvalidFeedIds` to `ignoreInvalidFeeds`.
+- `getLatestPrice` and `getPrice` now return `PriceUpdateResponse`: the `JsonUpdate` plus `ignoredInvalidFeedIds`, the feeds left out of the response.
+- `InvalidFeedSubscriptionDetails` gains `notEntitled`.
+
 ## 7.2.0
 
 - Add the **`updateMarketSession`** price feed property: the market session at `feedUpdateTimestamp`. It differs from `marketSession` only while a price is carried forward.

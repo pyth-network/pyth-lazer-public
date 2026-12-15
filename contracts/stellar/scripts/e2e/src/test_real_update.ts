@@ -326,6 +326,7 @@ try {
   const response = await lazer.getLatestPrice({
     channel: "fixed_rate@200ms",
     formats: ["leEcdsa"],
+    ignoreInvalidFeeds: false,
     jsonBinaryEncoding: "hex",
     priceFeedIds: [BTC_USD_FEED_ID],
     // A consumer contract reads price, exponent and feed_update_timestamp off the

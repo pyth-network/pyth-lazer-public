@@ -7,10 +7,10 @@ import {
   DEFAULT_PRICE_SERVICE_URL,
 } from "./constants.js";
 import type {
-  JsonUpdate,
   LatestPriceRequest,
   ParsedPayload,
   PriceRequest,
+  PriceUpdateResponse,
   Request,
   Response,
   SymbolResponse,
@@ -355,9 +355,11 @@ export class PythLazerClient {
   /**
    * Queries the latest price endpoint to get current price data.
    * @param params - Parameters for the latest price request
-   * @returns Promise resolving to JsonUpdate with current price data
+   * @returns Promise resolving to the current price data
    */
-  async getLatestPrice(params: LatestPriceRequest): Promise<JsonUpdate> {
+  async getLatestPrice(
+    params: LatestPriceRequest,
+  ): Promise<PriceUpdateResponse> {
     const url = `${this.priceServiceUrl}/v1/latest_price`;
 
     try {
@@ -375,7 +377,7 @@ export class PythLazerClient {
           `HTTP error! status: ${String(response.status)} - ${await response.text()}`,
         );
       }
-      return (await response.json()) as JsonUpdate;
+      return (await response.json()) as PriceUpdateResponse;
     } catch (error) {
       throw new Error(
         `Failed to fetch latest price: ${error instanceof Error ? error.message : String(error)}`,
@@ -386,9 +388,9 @@ export class PythLazerClient {
   /**
    * Queries the price endpoint to get historical price data at a specific timestamp.
    * @param params - Parameters for the price request including timestamp
-   * @returns Promise resolving to JsonUpdate with price data at the specified time
+   * @returns Promise resolving to the price data at the specified time
    */
-  async getPrice(params: PriceRequest): Promise<JsonUpdate> {
+  async getPrice(params: PriceRequest): Promise<PriceUpdateResponse> {
     const url = `${this.priceServiceUrl}/v1/price`;
 
     try {
@@ -406,7 +408,7 @@ export class PythLazerClient {
           `HTTP error! status: ${String(response.status)} - ${await response.text()}`,
         );
       }
-      return (await response.json()) as JsonUpdate;
+      return (await response.json()) as PriceUpdateResponse;
     } catch (error) {
       throw new Error(
         `Failed to fetch price: ${error instanceof Error ? error.message : String(error)}`,

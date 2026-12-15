@@ -39,8 +39,13 @@ export type Request =
       deliveryFormat?: DeliveryFormat | undefined;
       jsonBinaryEncoding?: JsonBinaryEncoding | undefined;
       parsed?: boolean | undefined;
-      ignoreInvalidFeedIds?: boolean | undefined;
       channel: Channel;
+      /**
+       * What to do with feeds that are unknown, not entitled, or not available on `channel`.
+       * `true` leaves them out and reports them in the response; `false` fails the whole request.
+       * Prefer `true`, so that one bad feed does not stop the others.
+       */
+      ignoreInvalidFeeds: boolean;
     }
   | {
       type: "unsubscribe";
@@ -80,6 +85,7 @@ export type InvalidFeedSubscriptionDetails = {
   unknownSymbols: string[];
   unsupportedChannels: number[];
   unstable: number[];
+  notEntitled: number[];
 };
 
 export type Response =
@@ -175,6 +181,12 @@ export type LatestPriceRequest = {
   jsonBinaryEncoding?: JsonBinaryEncoding;
   parsed?: boolean;
   channel: Channel;
+  /**
+   * What to do with feeds that are unknown, not entitled, or not available on `channel`.
+   * `true` leaves them out and reports them in the response; `false` fails the whole request.
+   * Prefer `true`, so that one bad feed does not stop the others.
+   */
+  ignoreInvalidFeeds: boolean;
 };
 
 export type PriceRequest = {
@@ -187,6 +199,12 @@ export type PriceRequest = {
   jsonBinaryEncoding?: JsonBinaryEncoding;
   parsed?: boolean;
   channel: Channel;
+  /**
+   * What to do with feeds that are unknown, not entitled, or not available on `channel`.
+   * `true` leaves them out and reports them in the response; `false` fails the whole request.
+   * Prefer `true`, so that one bad feed does not stop the others.
+   */
+  ignoreInvalidFeeds: boolean;
 };
 
 export type JsonUpdate = {
@@ -196,6 +214,12 @@ export type JsonUpdate = {
   leEcdsa?: JsonBinaryData;
   leUnsigned?: JsonBinaryData;
   packedEvmEcdsa?: JsonBinaryData;
+};
+
+/** Response of `getLatestPrice` and `getPrice`. */
+export type PriceUpdateResponse = JsonUpdate & {
+  /** Feeds left out of the update, by reason. Present only when the request set `ignoreInvalidFeeds` and a feed was left out. */
+  ignoredInvalidFeedIds?: InvalidFeedSubscriptionDetails | undefined;
 };
 
 export enum CustomSocketClosureCodes {

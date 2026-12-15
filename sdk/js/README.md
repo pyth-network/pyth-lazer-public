@@ -62,6 +62,9 @@ client.subscribe({
   deliveryFormat: "json",
   channel: "fixed_rate@200ms",
   parsed: true,
+  // Leave out unknown or unavailable feeds instead of failing the whole subscription.
+  // The response lists the feeds it left out.
+  ignoreInvalidFeeds: true,
 });
 ```
 

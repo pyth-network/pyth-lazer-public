@@ -76,7 +76,7 @@ async fn main() -> anyhow::Result<()> {
                 json_binary_encoding: JsonBinaryEncoding::Base64,
                 parsed: true,
                 channel: Channel::FixedRate(FixedRate::RATE_200_MS),
-                ignore_invalid_feeds: false,
+                ignore_invalid_feeds: true,
             })
             .expect("invalid subscription params"),
         },
@@ -101,7 +101,7 @@ async fn main() -> anyhow::Result<()> {
                 json_binary_encoding: JsonBinaryEncoding::Base64,
                 parsed: false,
                 channel: Channel::FixedRate(FixedRate::RATE_50_MS),
-                ignore_invalid_feeds: false,
+                ignore_invalid_feeds: true,
             })
             .expect("invalid subscription params"),
         },
@@ -119,7 +119,7 @@ async fn main() -> anyhow::Result<()> {
                 json_binary_encoding: JsonBinaryEncoding::Base64,
                 parsed: false,
                 channel: Channel::FixedRate(FixedRate::RATE_200_MS),
-                ignore_invalid_feeds: false,
+                ignore_invalid_feeds: true,
             })
             .expect("invalid subscription params"),
         },
@@ -203,6 +203,16 @@ async fn main() -> anyhow::Result<()> {
                             );
                         }
                     }
+                }
+                WsResponse::SubscribedWithInvalidFeedIdsIgnored(response) => {
+                    // With `ignore_invalid_feeds: true`, the subscription covers the valid
+                    // feeds and the response lists the ones left out.
+                    println!(
+                        "Subscribed {:?} to {:?}; left out {:?}",
+                        response.subscription_id,
+                        response.subscribed_feed_ids,
+                        response.ignored_invalid_feed_ids
+                    );
                 }
                 msg => println!("Received non-update message: {msg:?}"),
             },

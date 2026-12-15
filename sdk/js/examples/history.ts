@@ -1,4 +1,4 @@
-/* eslint-disable no-console */
+/** biome-ignore-all lint/suspicious/noConsole: example script that prints prices to the console */
 
 import { PythLazerClient } from "../src/index.js";
 import { displayParsedPrices } from "./util.js";
@@ -13,6 +13,7 @@ console.log("\n=== Example 1: Latest BTC price (requested with feed ID) ===");
 const response1 = await client.getLatestPrice({
   channel: "fixed_rate@200ms",
   formats: [],
+  ignoreInvalidFeeds: true,
   jsonBinaryEncoding: "hex",
   parsed: true,
   priceFeedIds: [1],
@@ -25,6 +26,7 @@ console.log("\n=== Example 2: Latest ETH price (requested with symbols) ===");
 const response2 = await client.getLatestPrice({
   channel: "real_time",
   formats: [],
+  ignoreInvalidFeeds: true,
   parsed: true,
   priceFeedIds: [2],
   properties: ["price", "confidence", "exponent"],
@@ -40,6 +42,7 @@ console.log(
 const response3 = await client.getPrice({
   channel: "real_time",
   formats: [],
+  ignoreInvalidFeeds: true,
   parsed: true,
   priceFeedIds: [1],
   properties: ["price", "confidence", "exponent"],

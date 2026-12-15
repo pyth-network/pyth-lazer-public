@@ -73,7 +73,9 @@ async fn main() -> anyhow::Result<()> {
             json_binary_encoding: pyth_lazer_protocol::api::JsonBinaryEncoding::Base64,
             parsed: true,
             channel: Channel::FixedRate(FixedRate::RATE_200_MS),
-            ignore_invalid_feeds: false,
+            // Leave out unknown or unavailable feeds instead of failing the
+            // whole subscription. The response lists the feeds left out.
+            ignore_invalid_feeds: true,
         })?,
     };
 
