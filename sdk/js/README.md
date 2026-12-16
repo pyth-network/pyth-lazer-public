@@ -20,13 +20,17 @@ const client = await PythLazerClient.create({
     // Optional.
     // Parallel redundant connections, round-robined across `urls`, to
     // reduce dropped messages.
-    // Default is 4.
-    numConnections: 4,
+    // Default is 3 (one per router URL).
+    numConnections: 3,
 
     // Optional.
     // Override the stream endpoint(s). Round-robined across `numConnections`.
-    // Defaults to the redundant router stream instances (pyth-lazer-0/1/2).
-    // urls: ["wss://pyth-lazer-0.dourolabs.app/v1/stream"],
+    // Defaults to the 3 redundant router stream instances shown here.
+    urls: [
+      "wss://pyth-lazer-0.dourolabs.app/v1/stream",
+      "wss://pyth-lazer-1.dourolabs.app/v1/stream",
+      "wss://pyth-lazer-2.dourolabs.app/v1/stream",
+    ],
     onWebSocketError: (error) => {
       console.error("⛔️ WebSocket error:", error.message);
     },

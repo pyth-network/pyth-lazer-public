@@ -21,7 +21,7 @@
 //! #[tokio::main]
 //! async fn main() -> anyhow::Result<()> {
 //!     let mut client = PythLazerStreamClientBuilder::new("your_access_token".to_string())
-//!         .with_num_connections(2)
+//!         .with_num_connections(3)
 //!         .build()?;
 //!
 //!     let mut receiver = client.start().await?;
@@ -61,11 +61,13 @@ use tracing::warn;
 use ttl_cache::TtlCache;
 use url::Url;
 
-const DEFAULT_ENDPOINTS: [&str; 2] = [
+const DEFAULT_ENDPOINTS: [&str; 3] = [
     "wss://pyth-lazer-0.dourolabs.app/v1/stream",
     "wss://pyth-lazer-1.dourolabs.app/v1/stream",
+    "wss://pyth-lazer-2.dourolabs.app/v1/stream",
 ];
-const DEFAULT_NUM_CONNECTIONS: usize = 4;
+// One connection per default endpoint.
+const DEFAULT_NUM_CONNECTIONS: usize = 3;
 
 /// A high-performance client for connecting to Pyth Lazer data streams.
 ///
@@ -292,7 +294,7 @@ impl PythLazerStreamClientBuilder {
     ///
     /// This initializes the builder with sensible defaults for production use:
     /// - Default Pyth Lazer endpoints
-    /// - 4 WebSocket connections
+    /// - 3 WebSocket connections
     /// - 5-second timeout
     ///
     /// # Arguments

@@ -87,8 +87,8 @@ describe("WebSocketPool", () => {
       const config: WebSocketPoolConfig = {};
       const pool = await createPool(config, "test-token");
 
-      // Default is 4 connections
-      expect(pool.rwsPool.length).toBe(4);
+      // Default is 3 connections
+      expect(pool.rwsPool.length).toBe(3);
 
       pool.shutdown();
     });
@@ -105,18 +105,17 @@ describe("WebSocketPool", () => {
     });
 
     it("uses the default stream URLs, round-robined, when none provided", async () => {
-      const config: WebSocketPoolConfig = {}; // default is 4 connections
+      const config: WebSocketPoolConfig = {}; // default is 3 connections
 
       const pool = await createPool(config, "test-token");
 
-      // 4 default connections round-robin across the 3 default URLs, so the
-      // fourth wraps back to the first.
+      // 3 default connections round-robin across the 3 default URLs, so each
+      // URL gets one connection.
       const endpoints = MockResilientWebSocket.instances.map((i) => i.endpoint);
       expect(endpoints).toEqual([
         DEFAULT_STREAM_SERVICE_URLS[0],
         DEFAULT_STREAM_SERVICE_URLS[1],
         DEFAULT_STREAM_SERVICE_URLS[2],
-        DEFAULT_STREAM_SERVICE_URLS[0],
       ]);
 
       pool.shutdown();

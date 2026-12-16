@@ -10,7 +10,7 @@ import { bufferFromWebsocketData } from "../util/index.js";
 import type { ResilientWebSocketConfig } from "./resilient-websocket.js";
 import { ResilientWebSocket } from "./resilient-websocket.js";
 
-const DEFAULT_NUM_CONNECTIONS = 4;
+const DEFAULT_NUM_CONNECTIONS = 3;
 
 /** The subset of `ResilientWebSocket` the pool depends on. */
 export type PooledConnection = {

@@ -44,9 +44,11 @@ async fn main() -> anyhow::Result<()> {
         .with_endpoints(vec![
             "wss://pyth-lazer-0.dourolabs.app/v1/stream".parse()?,
             "wss://pyth-lazer-1.dourolabs.app/v1/stream".parse()?,
+            "wss://pyth-lazer-2.dourolabs.app/v1/stream".parse()?,
         ])
-        // Optionally set the number of connections
-        .with_num_connections(4)
+        // Optionally set the number of connections. They are spread round-robin
+        // across the endpoints, so 3 gives one connection per endpoint.
+        .with_num_connections(3)
         // Optionally set the backoff strategy
         .with_backoff(PythLazerExponentialBackoffBuilder::default().build())
         // Optionally set the timeout for each connection

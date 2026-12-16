@@ -27,7 +27,7 @@ const client = await PythLazerClient.create({
   logger: console, // Optionally log operations (to the console in this case.)
   token: "your-token-here", // Replace with your actual access token
   webSocketPoolConfig: {
-    numConnections: 4, // Optionally specify number of parallel redundant connections to reduce the chance of dropped messages. The connections will round-robin across the provided URLs. Default is 4.
+    numConnections: 3, // Optionally specify number of parallel redundant connections to reduce the chance of dropped messages. The connections will round-robin across the provided URLs. Default is 3 (one per router URL).
     onWebSocketError: (errorEvent) => {
       console.error("WebSocket error event:", errorEvent);
     },

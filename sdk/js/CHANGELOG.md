@@ -11,6 +11,7 @@ Breaking changes that make every request choose what happens to invalid feeds:
 - Add **`rwsConfig.connectTimeoutMs`** (default 5000), passed to `ws` as `handshakeTimeout`: in Node, a connection that does not open in time (TCP connect, TLS handshake or WebSocket upgrade) is dropped and retried. Browsers ignore this option.
 - **New default:** `getSymbols`, `getLatestPrice` and `getPrice` time out after 15 seconds (`DEFAULT_REQUEST_TIMEOUT_MS`). Change it with the new `requestTimeoutMs` option in `PythLazerClient.create()`, or set `requestTimeoutMs: undefined` to turn the timeout off.
 - `getSymbols`, `getLatestPrice` and `getPrice` take an optional second argument, `{ signal?: AbortSignal }`, to abort a single call. With a timeout set, the call aborts on whichever comes first.
+- The default `numConnections` is now **3** from **4**, one connection to each of the 3 default router stream URLs (`wss://pyth-lazer-{0,1,2}.dourolabs.app/v1/stream`).
 
 ## 7.2.0
 

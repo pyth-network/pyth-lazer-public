@@ -4,7 +4,7 @@ A high-performance Rust client for connecting to [Pyth Lazer](https://pyth.netwo
 
 ## Features
 
-- **Multiple redundant WebSocket connections** - Maintains 4 concurrent connections by default for high availability
+- **Multiple redundant WebSocket connections** - Maintains 3 concurrent connections by default for high availability
 - **Automatic message deduplication** - Uses TTL-based caching to eliminate duplicate messages across connections
 - **Exponential backoff reconnection** - Automatically handles connection failures with configurable retry logic
 - **Flexible subscription options** - Support for multiple data formats (EVM, Solana, etc.) and delivery channels
@@ -103,17 +103,18 @@ let client = PythLazerStreamClientBuilder::new(access_token)
     .with_endpoints(vec![
         "wss://pyth-lazer-0.dourolabs.app/v1/stream".parse()?,
         "wss://pyth-lazer-1.dourolabs.app/v1/stream".parse()?,
+        "wss://pyth-lazer-2.dourolabs.app/v1/stream".parse()?,
     ])
     .build()?;
 ```
 
 ### Number of Connections
 
-Set the number of concurrent WebSocket connections (default: 4):
+Set the number of concurrent WebSocket connections (default: 3, one per default endpoint).
 
 ```rust
 let client = PythLazerStreamClientBuilder::new(access_token)
-    .with_num_connections(2)
+    .with_num_connections(3)
     .build()?;
 ```
 
