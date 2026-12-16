@@ -645,7 +645,7 @@
 
     "@posthog/mcp": ["@posthog/mcp@1.8.1", "", { "dependencies": { "@posthog/core": "^1.69.2" }, "peerDependencies": { "@modelcontextprotocol/sdk": ">=1.26.0", "@modelcontextprotocol/server": ">=2.0.0", "posthog-node": "^5.0.0 || ^6.0.0" }, "optionalPeers": ["@modelcontextprotocol/sdk", "@modelcontextprotocol/server"] }, "sha512-9nJIyvwI8+CUiGG3d5Ul1IVd7HUvV9ATLi4xEaRm0MNE8oHKLBnwmSxSFylmGTv62lHmt118qe6orrmwORSfbg=="],
 
-    "@posthog/types": ["@posthog/types@1.429.2", "", {}, "sha512-W8DMUYOmkNRtEKJGzsWvj5BMJcNjeHjNvK+7mWAzhJqw/yV+WWDmRpjOP+VNYl/yZ2z0yHtk1BrbY7s9f71rTg=="],
+    "@posthog/types": ["@posthog/types@1.429.3", "", {}, "sha512-3Zsv3DD4qnoESOfVaPBOmfvtHuQ0cfVsQaQ7kS5FkjW+mzVm3wViKwwM34LXtSXABfOX1676x33RKyKCK3UC5Q=="],
 
     "@pythnetwork/logger": ["@pythnetwork/pyth-lazer@root:", {}],
 
