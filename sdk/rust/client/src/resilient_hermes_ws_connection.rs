@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use backoff::{ExponentialBackoff, backoff::Backoff};
+use backoff::backoff::Backoff;
 use futures_util::StreamExt;
 use pyth_lazer_protocol::{
     api::Channel,
@@ -8,11 +8,11 @@ use pyth_lazer_protocol::{
 };
 use tokio::{pin, select, sync::mpsc, time::Instant};
 use tracing::{Instrument, error, info, info_span};
-use url::Url;
 
 use crate::{
     CHANNEL_CAPACITY,
     hermes_ws_connection::{HermesServerMessageWrapper, PythLazerHermesWSConnection},
+    resilient_ws_connection::ResilientWSConnectionConfig,
 };
 use anyhow::{Context, Result, bail};
 
@@ -24,21 +24,13 @@ pub struct PythLazerResilientHermesWSConnection {
 
 impl PythLazerResilientHermesWSConnection {
     pub fn new(
-        endpoint: Url,
-        access_token: String,
+        config: ResilientWSConnectionConfig,
         channel: Channel,
-        backoff: ExponentialBackoff,
-        timeout: Duration,
         sender: mpsc::Sender<HermesServerMessageWrapper>,
     ) -> Self {
         let (request_sender, mut request_receiver) = mpsc::channel(CHANNEL_CAPACITY);
-        let mut task = PythLazerResilientHermesWSConnectionTask::new(
-            endpoint.clone(),
-            access_token,
-            channel,
-            backoff,
-            timeout,
-        );
+        let endpoint = config.endpoint.clone();
+        let mut task = PythLazerResilientHermesWSConnectionTask::new(config, channel);
 
         #[allow(clippy::disallowed_methods, reason = "instrumented")]
         tokio::spawn(
@@ -63,30 +55,18 @@ impl PythLazerResilientHermesWSConnection {
 }
 
 struct PythLazerResilientHermesWSConnectionTask {
-    endpoint: Url,
-    access_token: String,
+    config: ResilientWSConnectionConfig,
     channel: Channel,
     // Only contains subscribe messages, used to res-subscribe on reconnects
     subscriptions: Vec<HermesWsClientMessage>,
-    backoff: ExponentialBackoff,
-    timeout: Duration,
 }
 
 impl PythLazerResilientHermesWSConnectionTask {
-    pub fn new(
-        endpoint: Url,
-        access_token: String,
-        channel: Channel,
-        backoff: ExponentialBackoff,
-        timeout: Duration,
-    ) -> Self {
+    pub fn new(config: ResilientWSConnectionConfig, channel: Channel) -> Self {
         Self {
-            endpoint,
-            access_token,
+            config,
             channel,
             subscriptions: Vec::new(),
-            backoff,
-            timeout,
         }
     }
 
@@ -99,12 +79,13 @@ impl PythLazerResilientHermesWSConnectionTask {
             let start_time = Instant::now();
             if let Err(e) = self.start(response_sender.clone(), request_receiver).await {
                 if start_time.elapsed() > BACKOFF_RESET_DURATION
-                    && start_time.elapsed() > self.timeout + Duration::from_secs(1)
+                    && start_time.elapsed()
+                        > self.config.connect_timeout + self.config.timeout + Duration::from_secs(1)
                 {
-                    self.backoff.reset();
+                    self.config.backoff.reset();
                 }
 
-                let delay = self.backoff.next_backoff();
+                let delay = self.config.backoff.next_backoff();
                 match delay {
                     Some(d) => {
                         info!(
@@ -117,7 +98,7 @@ impl PythLazerResilientHermesWSConnectionTask {
                     None => {
                         bail!(
                             "Max retries reached for Hermes WebSocket connection to {}, this should never happen, please contact developers",
-                            self.endpoint
+                            self.config.endpoint
                         );
                     }
                 }
@@ -131,11 +112,18 @@ impl PythLazerResilientHermesWSConnectionTask {
         request_receiver: &mut mpsc::Receiver<HermesWsClientMessage>,
     ) -> Result<()> {
         let mut ws_connection = PythLazerHermesWSConnection::new(
-            self.endpoint.clone(),
-            self.access_token.clone(),
+            self.config.endpoint.clone(),
+            self.config.access_token.clone(),
             self.channel,
         )?;
-        let stream = ws_connection.start().await?;
+        let stream = tokio::time::timeout(self.config.connect_timeout, ws_connection.start())
+            .await
+            .with_context(|| {
+                format!(
+                    "Hermes WebSocket connection to {} timed out after {:?}",
+                    self.config.endpoint, self.config.connect_timeout
+                )
+            })??;
         pin!(stream);
 
         for subscription in self.subscriptions.clone() {
@@ -143,7 +131,7 @@ impl PythLazerResilientHermesWSConnectionTask {
         }
 
         loop {
-            let timeout_response = tokio::time::timeout(self.timeout, stream.next());
+            let timeout_response = tokio::time::timeout(self.config.timeout, stream.next());
 
             select! {
                 response = timeout_response => {

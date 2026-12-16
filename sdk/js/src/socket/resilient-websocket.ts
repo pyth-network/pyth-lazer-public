@@ -6,6 +6,7 @@ import { dummyLogger } from "ts-log";
 import { CustomSocketClosureCodes } from "../protocol.js";
 
 const DEFAULT_HEARTBEAT_TIMEOUT_DURATION_MS = 5000; // 5 seconds
+const DEFAULT_CONNECT_TIMEOUT_MS = 5000; // 5 seconds
 const DEFAULT_MAX_RETRY_DELAY_MS = 1000; // 1 second'
 const DEFAULT_LOG_AFTER_RETRY_COUNT = 10;
 
@@ -14,7 +15,20 @@ export type ResilientWebSocketConfig = {
   /** WebSocket subprotocols, used to carry the auth token. */
   protocols?: string[] | undefined;
   logger?: Logger;
+  /**
+   * Time without any message or ping, once the connection is open, before it
+   * is dropped and reopened.
+   * @defaultValue 5000
+   */
   heartbeatTimeoutDurationMs?: number;
+  /**
+   * Time allowed to open the connection (TCP connect, TLS handshake and the
+   * WebSocket upgrade) before the attempt is dropped and retried. Passed to
+   * the `ws` library as `handshakeTimeout`, so it applies in Node only.
+   * Browsers ignore it.
+   * @defaultValue 5000
+   */
+  connectTimeoutMs?: number;
   maxRetryDelayMs?: number;
   logAfterRetryCount?: number;
 };
@@ -39,6 +53,7 @@ export class ResilientWebSocket {
   private protocols?: string[] | undefined;
   private logger: Logger;
   private heartbeatTimeoutDurationMs: number;
+  private connectTimeoutMs: number;
   private maxRetryDelayMs: number;
   private logAfterRetryCount: number;
 
@@ -73,6 +88,8 @@ export class ResilientWebSocket {
     this.heartbeatTimeoutDurationMs =
       config.heartbeatTimeoutDurationMs ??
       DEFAULT_HEARTBEAT_TIMEOUT_DURATION_MS;
+    this.connectTimeoutMs =
+      config.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
     this.maxRetryDelayMs = config.maxRetryDelayMs ?? DEFAULT_MAX_RETRY_DELAY_MS;
     this.logAfterRetryCount =
       config.logAfterRetryCount ?? DEFAULT_LOG_AFTER_RETRY_COUNT;
@@ -132,7 +149,11 @@ export class ResilientWebSocket {
     // an uncaught DOMException in the browser (or equivalent in Node, Bun or Deno)
     // and potentially blow up the process (if running in Node, Bun or Deno)
     try {
-      this.wsClient = new WebSocket(this.endpoint, this.protocols);
+      // `ws` aborts a handshake that does not finish in time and emits
+      // "close", which triggers a reconnect.
+      this.wsClient = new WebSocket(this.endpoint, this.protocols, {
+        handshakeTimeout: this.connectTimeoutMs,
+      });
 
       this.wsClient.addEventListener("open", () => {
         this.logger.info("WebSocket connection established");

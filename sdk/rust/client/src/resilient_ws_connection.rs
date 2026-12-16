@@ -18,6 +18,23 @@ use anyhow::{Context, Result, bail};
 
 const BACKOFF_RESET_DURATION: Duration = Duration::from_secs(10);
 
+/// Settings shared by the resilient WebSocket connections.
+#[derive(Debug, Clone)]
+pub struct ResilientWSConnectionConfig {
+    /// The WebSocket URL of the Lazer service.
+    pub endpoint: Url,
+    /// Access token for authentication.
+    pub access_token: String,
+    /// Backoff policy for reconnect attempts.
+    pub backoff: ExponentialBackoff,
+    /// Time an open connection can go without a message before it is dropped.
+    pub timeout: Duration,
+    /// Time allowed to open each WebSocket connection (TCP connect, TLS
+    /// handshake and HTTP upgrade). An attempt that takes longer fails and is
+    /// retried with backoff.
+    pub connect_timeout: Duration,
+}
+
 pub struct PythLazerResilientWSConnection {
     request_sender: mpsc::Sender<WsRequest>,
 }
@@ -26,26 +43,15 @@ impl PythLazerResilientWSConnection {
     /// Creates a new resilient WebSocket client instance
     ///
     /// # Arguments
-    /// * `endpoint` - The WebSocket URL of the Lazer service
-    /// * `access_token` - Access token for authentication
+    /// * `config` - Endpoint, access token, backoff and timeouts
     /// * `sender` - A sender to send responses back to the client
     ///
     /// # Returns
     /// Returns a new client instance (not yet connected)
-    pub fn new(
-        endpoint: Url,
-        access_token: String,
-        backoff: ExponentialBackoff,
-        timeout: Duration,
-        sender: mpsc::Sender<AnyResponse>,
-    ) -> Self {
+    pub fn new(config: ResilientWSConnectionConfig, sender: mpsc::Sender<AnyResponse>) -> Self {
         let (request_sender, mut request_receiver) = mpsc::channel(CHANNEL_CAPACITY);
-        let mut task = PythLazerResilientWSConnectionTask::new(
-            endpoint.clone(),
-            access_token,
-            backoff,
-            timeout,
-        );
+        let endpoint = config.endpoint.clone();
+        let mut task = PythLazerResilientWSConnectionTask::new(config);
 
         #[allow(clippy::disallowed_methods, reason = "instrumented")]
         tokio::spawn(
@@ -80,26 +86,15 @@ impl PythLazerResilientWSConnection {
 }
 
 struct PythLazerResilientWSConnectionTask {
-    endpoint: Url,
-    access_token: String,
+    config: ResilientWSConnectionConfig,
     subscriptions: Vec<SubscribeRequest>,
-    backoff: ExponentialBackoff,
-    timeout: Duration,
 }
 
 impl PythLazerResilientWSConnectionTask {
-    pub fn new(
-        endpoint: Url,
-        access_token: String,
-        backoff: ExponentialBackoff,
-        timeout: Duration,
-    ) -> Self {
+    pub fn new(config: ResilientWSConnectionConfig) -> Self {
         Self {
-            endpoint,
-            access_token,
+            config,
             subscriptions: Vec::new(),
-            backoff,
-            timeout,
         }
     }
 
@@ -121,14 +116,16 @@ impl PythLazerResilientWSConnectionTask {
                     return Ok(());
                 }
                 // If a connection was working for BACKOFF_RESET_DURATION
-                // and timeout + 1sec, it was considered successful therefore reset the backoff
+                // and connect_timeout + timeout + 1sec, it was considered successful therefore
+                // reset the backoff. A failed handshake never lasts that long.
                 if start_time.elapsed() > BACKOFF_RESET_DURATION
-                    && start_time.elapsed() > self.timeout + Duration::from_secs(1)
+                    && start_time.elapsed()
+                        > self.config.connect_timeout + self.config.timeout + Duration::from_secs(1)
                 {
-                    self.backoff.reset();
+                    self.config.backoff.reset();
                 }
 
-                let delay = self.backoff.next_backoff();
+                let delay = self.config.backoff.next_backoff();
                 match delay {
                     Some(d) => {
                         info!("WebSocket connection failed: {}. Retrying in {:?}", e, d);
@@ -141,7 +138,7 @@ impl PythLazerResilientWSConnectionTask {
                     None => {
                         bail!(
                             "Max retries reached for WebSocket connection to {}, this should never happen, please contact developers",
-                            self.endpoint
+                            self.config.endpoint
                         );
                     }
                 }
@@ -154,9 +151,18 @@ impl PythLazerResilientWSConnectionTask {
         sender: mpsc::Sender<AnyResponse>,
         request_receiver: &mut mpsc::Receiver<WsRequest>,
     ) -> Result<()> {
-        let mut ws_connection =
-            PythLazerWSConnection::new(self.endpoint.clone(), self.access_token.clone())?;
-        let stream = ws_connection.start().await?;
+        let mut ws_connection = PythLazerWSConnection::new(
+            self.config.endpoint.clone(),
+            self.config.access_token.clone(),
+        )?;
+        let stream = tokio::time::timeout(self.config.connect_timeout, ws_connection.start())
+            .await
+            .with_context(|| {
+                format!(
+                    "WebSocket connection to {} timed out after {:?}",
+                    self.config.endpoint, self.config.connect_timeout
+                )
+            })??;
         pin!(stream);
 
         for subscription in self.subscriptions.clone() {
@@ -165,7 +171,7 @@ impl PythLazerResilientWSConnectionTask {
                 .await?;
         }
         loop {
-            let timeout_response = tokio::time::timeout(self.timeout, stream.next());
+            let timeout_response = tokio::time::timeout(self.config.timeout, stream.next());
 
             select! {
                 // Exit promptly when the downstream consumer is gone

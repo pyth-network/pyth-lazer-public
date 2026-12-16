@@ -12,8 +12,12 @@ class MockWebSocket {
   readyState = 1;
   private listeners = new Map<string, Listener[]>();
 
+  // biome-ignore lint/suspicious/noExplicitAny: matching WebSocket constructor options
+  options: any;
+
   // biome-ignore lint/suspicious/noExplicitAny: matching WebSocket constructor signature
-  constructor(_url: string, _protocols?: any) {
+  constructor(_url: string, _protocols?: any, options?: any) {
+    this.options = options;
     if (shouldThrowOnConstructor) {
       throw new Error("Synchronous constructor error");
     }
@@ -196,5 +200,14 @@ describe("ResilientWebSocket Resiliency", () => {
 
     // A new WebSocket should have been created for the reconnect
     expect(mockInstances.length).toBe(2);
+  });
+
+  it("should pass connectTimeoutMs to ws as handshakeTimeout", () => {
+    rws = new ResilientWebSocket({
+      connectTimeoutMs: 1234,
+      endpoint: "wss://example.com",
+    });
+    rws.startWebSocket();
+    expect(lastMock().options).toEqual({ handshakeTimeout: 1234 });
   });
 });

@@ -35,6 +35,7 @@ const client = await PythLazerClient.create({
     // Tune the underlying resilient connections. Auth, endpoint, and logger
     // are managed by the SDK and cannot be set here.
     rwsConfig: {
+      connectTimeoutMs: 5000, // Retry if the connection does not open within this window (Node only).
       heartbeatTimeoutDurationMs: 5000, // Reconnect if no message/ping within this window.
       maxRetryDelayMs: 1000, // Cap on exponential reconnect backoff.
       logAfterRetryCount: 10, // Log every Nth failed reconnect attempt.

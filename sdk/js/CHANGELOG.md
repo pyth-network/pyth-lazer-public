@@ -8,6 +8,7 @@ Breaking changes that make every request choose what happens to invalid feeds:
 - **Renamed** the subscribe field `ignoreInvalidFeedIds` to `ignoreInvalidFeeds`.
 - `getLatestPrice` and `getPrice` now return `PriceUpdateResponse`: the `JsonUpdate` plus `ignoredInvalidFeedIds`, the feeds left out of the response.
 - `InvalidFeedSubscriptionDetails` gains `notEntitled`.
+- Add **`rwsConfig.connectTimeoutMs`** (default 5000), passed to `ws` as `handshakeTimeout`: in Node, a connection that does not open in time (TCP connect, TLS handshake or WebSocket upgrade) is dropped and retried. Browsers ignore this option.
 
 ## 7.2.0
 

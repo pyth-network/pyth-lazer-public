@@ -1,9 +1,10 @@
 use {
     crate::{
-        CHANNEL_CAPACITY,
+        CHANNEL_CAPACITY, DEFAULT_CONNECT_TIMEOUT,
         backoff::{PythLazerExponentialBackoff, PythLazerExponentialBackoffBuilder},
         hermes_ws_connection::HermesServerMessageWrapper,
         resilient_hermes_ws_connection::PythLazerResilientHermesWSConnection,
+        resilient_ws_connection::ResilientWSConnectionConfig,
     },
     anyhow::{Result, anyhow, bail},
     backoff::ExponentialBackoff,
@@ -42,6 +43,7 @@ pub struct PythLazerHermesClient {
     connections: Vec<PythLazerResilientHermesWSConnection>,
     backoff: ExponentialBackoff,
     timeout: Duration,
+    connect_timeout: Duration,
     channel_capacity: usize,
 }
 
@@ -54,6 +56,7 @@ impl PythLazerHermesClient {
         num_connections: usize,
         backoff: PythLazerExponentialBackoff,
         timeout: Duration,
+        connect_timeout: Duration,
         channel_capacity: usize,
     ) -> Result<Self> {
         if endpoints.is_empty() {
@@ -67,6 +70,7 @@ impl PythLazerHermesClient {
             connections: Vec::new(),
             backoff: backoff.into(),
             timeout,
+            connect_timeout,
             channel_capacity,
         })
     }
@@ -82,11 +86,14 @@ impl PythLazerHermesClient {
             endpoint.set_path(WS_URL);
 
             let connection = PythLazerResilientHermesWSConnection::new(
-                endpoint,
-                self.access_token.clone(),
+                ResilientWSConnectionConfig {
+                    endpoint,
+                    access_token: self.access_token.clone(),
+                    backoff: self.backoff.clone(),
+                    timeout: self.timeout,
+                    connect_timeout: self.connect_timeout,
+                },
                 self.channel,
-                self.backoff.clone(),
-                self.timeout,
                 ws_sender.clone(),
             );
             self.connections.push(connection);
@@ -190,6 +197,7 @@ pub struct PythLazerHermesClientBuilder {
     num_connections: usize,
     backoff: PythLazerExponentialBackoff,
     timeout: Duration,
+    connect_timeout: Duration,
     channel_capacity: usize,
 }
 
@@ -205,6 +213,7 @@ impl PythLazerHermesClientBuilder {
             num_connections: DEFAULT_NUM_CONNECTIONS,
             backoff: PythLazerExponentialBackoffBuilder::default().build(),
             timeout: DEFAULT_TIMEOUT,
+            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
             channel_capacity: CHANNEL_CAPACITY,
         }
     }
@@ -234,6 +243,17 @@ impl PythLazerHermesClientBuilder {
         self
     }
 
+    /// Sets the time allowed to open each WebSocket connection.
+    ///
+    /// This bounds the TCP connect, TLS handshake and HTTP upgrade of every
+    /// connection attempt. An attempt that takes longer fails and is retried
+    /// with backoff.
+    /// Defaults to 5 seconds.
+    pub fn with_connect_timeout(mut self, connect_timeout: Duration) -> Self {
+        self.connect_timeout = connect_timeout;
+        self
+    }
+
     pub fn with_channel_capacity(mut self, channel_capacity: usize) -> Self {
         self.channel_capacity = channel_capacity;
         self
@@ -247,6 +267,7 @@ impl PythLazerHermesClientBuilder {
             self.num_connections,
             self.backoff,
             self.timeout,
+            self.connect_timeout,
             self.channel_capacity,
         )
     }

@@ -47,9 +47,9 @@ use {
 };
 
 use crate::{
-    CHANNEL_CAPACITY,
+    CHANNEL_CAPACITY, DEFAULT_CONNECT_TIMEOUT,
     backoff::{PythLazerExponentialBackoff, PythLazerExponentialBackoffBuilder},
-    resilient_ws_connection::PythLazerResilientWSConnection,
+    resilient_ws_connection::{PythLazerResilientWSConnection, ResilientWSConnectionConfig},
     ws_connection::AnyResponse,
 };
 use anyhow::{Result, bail};
@@ -90,6 +90,7 @@ pub struct PythLazerStreamClient {
     ws_connections: Vec<PythLazerResilientWSConnection>,
     backoff: ExponentialBackoff,
     timeout: Duration,
+    connect_timeout: Duration,
     channel_capacity: usize,
 }
 
@@ -106,6 +107,7 @@ impl PythLazerStreamClient {
     /// * `num_connections` - The number of WebSocket connections to maintain for redundancy
     /// * `backoff` - The exponential backoff configuration for connection retries
     /// * `timeout` - The timeout duration for WebSocket operations
+    /// * `connect_timeout` - The time allowed to open each WebSocket connection
     /// * `channel_capacity` - The capacity of the message channel
     ///
     /// # Returns
@@ -123,6 +125,7 @@ impl PythLazerStreamClient {
         num_connections: usize,
         backoff: PythLazerExponentialBackoff,
         timeout: Duration,
+        connect_timeout: Duration,
         channel_capacity: usize,
     ) -> Result<Self> {
         if endpoints.is_empty() {
@@ -135,6 +138,7 @@ impl PythLazerStreamClient {
             ws_connections: Vec::with_capacity(num_connections),
             backoff: backoff.into(),
             timeout,
+            connect_timeout,
             channel_capacity,
         })
     }
@@ -170,10 +174,13 @@ impl PythLazerStreamClient {
         for i in 0..self.num_connections {
             let endpoint = self.endpoints[i % self.endpoints.len()].clone();
             let connection = PythLazerResilientWSConnection::new(
-                endpoint,
-                self.access_token.clone(),
-                self.backoff.clone(),
-                self.timeout,
+                ResilientWSConnectionConfig {
+                    endpoint,
+                    access_token: self.access_token.clone(),
+                    backoff: self.backoff.clone(),
+                    timeout: self.timeout,
+                    connect_timeout: self.connect_timeout,
+                },
                 ws_connection_sender.clone(),
             );
             self.ws_connections.push(connection);
@@ -270,6 +277,7 @@ impl PythLazerStreamClient {
 /// - **Endpoints**: Uses Pyth Lazer's default production endpoints
 /// - **Connections**: 4 concurrent WebSocket connections
 /// - **Timeout**: 5 seconds for WebSocket operations
+/// - **Connect timeout**: 5 seconds to open each WebSocket connection
 /// - **Backoff**: Exponential backoff with default settings
 /// - **Channel Capacity**: Uses the default 1000
 ///
@@ -279,6 +287,7 @@ pub struct PythLazerStreamClientBuilder {
     num_connections: usize,
     backoff: PythLazerExponentialBackoff,
     timeout: Duration,
+    connect_timeout: Duration,
     channel_capacity: usize,
 }
 
@@ -304,6 +313,7 @@ impl PythLazerStreamClientBuilder {
             num_connections: DEFAULT_NUM_CONNECTIONS,
             backoff: PythLazerExponentialBackoffBuilder::default().build(),
             timeout: DEFAULT_TIMEOUT,
+            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
             channel_capacity: CHANNEL_CAPACITY,
         }
     }
@@ -366,6 +376,17 @@ impl PythLazerStreamClientBuilder {
         self
     }
 
+    /// Sets the time allowed to open each WebSocket connection.
+    ///
+    /// This bounds the TCP connect, TLS handshake and HTTP upgrade of every
+    /// connection attempt. An attempt that takes longer fails and is retried
+    /// with backoff.
+    /// Defaults to 5 seconds.
+    pub fn with_connect_timeout(mut self, connect_timeout: Duration) -> Self {
+        self.connect_timeout = connect_timeout;
+        self
+    }
+
     /// Sets the capacity of the internal message channel.
     ///
     /// This determines how many messages can be buffered internally before
@@ -404,6 +425,7 @@ impl PythLazerStreamClientBuilder {
             self.num_connections,
             self.backoff,
             self.timeout,
+            self.connect_timeout,
             self.channel_capacity,
         )
     }

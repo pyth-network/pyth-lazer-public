@@ -119,13 +119,14 @@ let client = PythLazerStreamClientBuilder::new(access_token)
 
 ### Connection Timeout
 
-Configure the timeout for WebSocket operations (default: 5 seconds):
+`connect_timeout` sets the timeout for establishing a WebSocket connection. `timeout` sets how long an established WebSocket connection can go without a message before it is closed. When any of the two triggers, the connection is dropped and retried with exponential backoff. Both default to 5 seconds.
 
 ```rust
 use std::time::Duration;
 
 let client = PythLazerStreamClientBuilder::new(access_token)
     .with_timeout(Duration::from_secs(10))
+    .with_connect_timeout(Duration::from_secs(10))
     .build()?;
 ```
 

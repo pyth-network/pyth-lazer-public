@@ -1,4 +1,5 @@
 const CHANNEL_CAPACITY: usize = 1000;
+const DEFAULT_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub mod api_client;
 pub mod arc_swap;

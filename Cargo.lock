@@ -3562,7 +3562,7 @@ dependencies = [
 
 [[package]]
 name = "pyth-lazer-client"
-version = "27.3.0"
+version = "28.0.0"
 dependencies = [
  "alloy-primitives",
  "anyhow",
