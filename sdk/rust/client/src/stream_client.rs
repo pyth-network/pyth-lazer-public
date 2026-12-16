@@ -47,8 +47,8 @@ use {
 };
 
 use crate::{
-    CHANNEL_CAPACITY, DEFAULT_CONNECT_TIMEOUT,
     backoff::{PythLazerExponentialBackoff, PythLazerExponentialBackoffBuilder},
+    defaults::{CHANNEL_CAPACITY, CONNECT_TIMEOUT, DEDUP_CACHE_SIZE, DEDUP_TTL, WS_TIMEOUT},
     resilient_ws_connection::{PythLazerResilientWSConnection, ResilientWSConnectionConfig},
     ws_connection::AnyResponse,
 };
@@ -61,15 +61,11 @@ use tracing::warn;
 use ttl_cache::TtlCache;
 use url::Url;
 
-const DEDUP_CACHE_SIZE: usize = 100_000;
-const DEDUP_TTL: Duration = Duration::from_secs(10);
-
 const DEFAULT_ENDPOINTS: [&str; 2] = [
     "wss://pyth-lazer-0.dourolabs.app/v1/stream",
     "wss://pyth-lazer-1.dourolabs.app/v1/stream",
 ];
 const DEFAULT_NUM_CONNECTIONS: usize = 4;
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A high-performance client for connecting to Pyth Lazer data streams.
 ///
@@ -312,8 +308,8 @@ impl PythLazerStreamClientBuilder {
             access_token,
             num_connections: DEFAULT_NUM_CONNECTIONS,
             backoff: PythLazerExponentialBackoffBuilder::default().build(),
-            timeout: DEFAULT_TIMEOUT,
-            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            timeout: WS_TIMEOUT,
+            connect_timeout: CONNECT_TIMEOUT,
             channel_capacity: CHANNEL_CAPACITY,
         }
     }

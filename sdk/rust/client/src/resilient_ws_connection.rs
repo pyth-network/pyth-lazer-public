@@ -11,12 +11,10 @@ use tracing::{error, info, warn};
 use url::Url;
 
 use crate::{
-    CHANNEL_CAPACITY,
+    defaults::{BACKOFF_RESET_DURATION, CHANNEL_CAPACITY},
     ws_connection::{AnyResponse, PythLazerWSConnection},
 };
 use anyhow::{Context, Result, bail};
-
-const BACKOFF_RESET_DURATION: Duration = Duration::from_secs(10);
 
 /// Settings shared by the resilient WebSocket connections.
 #[derive(Debug, Clone)]
@@ -34,7 +32,6 @@ pub struct ResilientWSConnectionConfig {
     /// retried with backoff.
     pub connect_timeout: Duration,
 }
-
 pub struct PythLazerResilientWSConnection {
     request_sender: mpsc::Sender<WsRequest>,
 }

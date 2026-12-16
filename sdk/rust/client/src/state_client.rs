@@ -1,5 +1,8 @@
 use {
-    crate::resilient_http_client::{BackoffErrorForStatusExt, ResilientHttpClient},
+    crate::{
+        defaults::{default_channel_capacity, default_request_timeout, default_update_interval},
+        resilient_http_client::{BackoffErrorForStatusExt, ResilientHttpClient},
+    },
     anyhow::format_err,
     derivative::Derivative,
     futures::{Stream, StreamExt},
@@ -39,18 +42,6 @@ pub struct PythLazerStateClientConfig {
 
 fn default_urls() -> Vec<Url> {
     vec![Url::parse("https://history.pyth-lazer.dourolabs.app/").unwrap()]
-}
-
-fn default_update_interval() -> Duration {
-    Duration::from_secs(30)
-}
-
-fn default_request_timeout() -> Duration {
-    Duration::from_secs(15)
-}
-
-fn default_channel_capacity() -> usize {
-    1000
 }
 
 impl Default for PythLazerStateClientConfig {

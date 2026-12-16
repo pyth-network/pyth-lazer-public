@@ -10,13 +10,11 @@ use tokio::{pin, select, sync::mpsc, time::Instant};
 use tracing::{Instrument, error, info, info_span};
 
 use crate::{
-    CHANNEL_CAPACITY,
+    defaults::{BACKOFF_RESET_DURATION, CHANNEL_CAPACITY},
     hermes_ws_connection::{HermesServerMessageWrapper, PythLazerHermesWSConnection},
     resilient_ws_connection::ResilientWSConnectionConfig,
 };
 use anyhow::{Context, Result, bail};
-
-const BACKOFF_RESET_DURATION: Duration = Duration::from_secs(10);
 
 pub struct PythLazerResilientHermesWSConnection {
     request_sender: mpsc::Sender<HermesWsClientMessage>,

@@ -1,4 +1,5 @@
 use {
+    crate::defaults::default_request_timeout,
     anyhow::bail,
     pyth_lazer_protocol::api::{SignedGuardianSetUpgrade, SignedPublisherStakeCaps},
     serde::{Deserialize, Serialize, de::DeserializeOwned},
@@ -17,10 +18,6 @@ pub struct PythLazerRouterClientConfig {
     pub request_timeout: Duration,
     /// Access token for authenticated endpoints.
     pub access_token: String,
-}
-
-fn default_request_timeout() -> Duration {
-    Duration::from_secs(15)
 }
 
 /// Client for router HTTP API endpoints.

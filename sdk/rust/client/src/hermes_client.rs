@@ -1,7 +1,10 @@
 use {
     crate::{
-        CHANNEL_CAPACITY, DEFAULT_CONNECT_TIMEOUT,
         backoff::{PythLazerExponentialBackoff, PythLazerExponentialBackoffBuilder},
+        defaults::{
+            CHANNEL_CAPACITY, CONNECT_TIMEOUT, DEDUP_CACHE_SIZE, DEDUP_TTL, REQUEST_TIMEOUT,
+            WS_TIMEOUT,
+        },
         hermes_ws_connection::HermesServerMessageWrapper,
         resilient_hermes_ws_connection::PythLazerResilientHermesWSConnection,
         resilient_ws_connection::ResilientWSConnectionConfig,
@@ -20,9 +23,6 @@ use {
     url::Url,
 };
 
-const DEDUP_CACHE_SIZE: usize = 100_000;
-const DEDUP_TTL: Duration = Duration::from_secs(10);
-
 const WS_URL: &str = "/hermes/ws";
 const METADATA_URL: &str = "/hermes/v2/price_feeds";
 
@@ -33,7 +33,6 @@ const DEFAULT_ENDPOINTS: [&str; 3] = [
 ];
 
 const DEFAULT_NUM_CONNECTIONS: usize = 6;
-const DEFAULT_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub struct PythLazerHermesClient {
     endpoints: Vec<Url>,
@@ -45,9 +44,12 @@ pub struct PythLazerHermesClient {
     timeout: Duration,
     connect_timeout: Duration,
     channel_capacity: usize,
+    http_client: reqwest::Client,
 }
 
 impl PythLazerHermesClient {
+    /// Creates a client. `timeout` applies to the WebSocket connections and
+    /// `request_timeout` to each HTTP request made by [`Self::fetch_metadata`].
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         endpoints: Vec<Url>,
@@ -58,6 +60,7 @@ impl PythLazerHermesClient {
         timeout: Duration,
         connect_timeout: Duration,
         channel_capacity: usize,
+        request_timeout: Duration,
     ) -> Result<Self> {
         if endpoints.is_empty() {
             bail!("At least one endpoint must be provided");
@@ -72,6 +75,9 @@ impl PythLazerHermesClient {
             timeout,
             connect_timeout,
             channel_capacity,
+            http_client: reqwest::Client::builder()
+                .timeout(request_timeout)
+                .build()?,
         })
     }
 
@@ -155,8 +161,8 @@ impl PythLazerHermesClient {
                     .map_err(|_| anyhow!("Unable to set metadata URL scheme to https"))?;
             };
 
-            let client = reqwest::Client::new();
-            let response = match client
+            let response = match self
+                .http_client
                 .get(metadata_url.as_str())
                 .header("Authorization", format!("Bearer {}", self.access_token))
                 .send()
@@ -199,6 +205,7 @@ pub struct PythLazerHermesClientBuilder {
     timeout: Duration,
     connect_timeout: Duration,
     channel_capacity: usize,
+    request_timeout: Duration,
 }
 
 impl PythLazerHermesClientBuilder {
@@ -212,9 +219,10 @@ impl PythLazerHermesClientBuilder {
             channel: Channel::FixedRate(FixedRate::RATE_1000_MS),
             num_connections: DEFAULT_NUM_CONNECTIONS,
             backoff: PythLazerExponentialBackoffBuilder::default().build(),
-            timeout: DEFAULT_TIMEOUT,
-            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            timeout: WS_TIMEOUT,
+            connect_timeout: CONNECT_TIMEOUT,
             channel_capacity: CHANNEL_CAPACITY,
+            request_timeout: REQUEST_TIMEOUT,
         }
     }
 
@@ -254,6 +262,14 @@ impl PythLazerHermesClientBuilder {
         self
     }
 
+    /// Sets the timeout of each HTTP request made by
+    /// [`PythLazerHermesClient::fetch_metadata`]. Separate from the WebSocket
+    /// timeout set by [`Self::with_timeout`].
+    pub fn with_request_timeout(mut self, request_timeout: Duration) -> Self {
+        self.request_timeout = request_timeout;
+        self
+    }
+
     pub fn with_channel_capacity(mut self, channel_capacity: usize) -> Self {
         self.channel_capacity = channel_capacity;
         self
@@ -269,6 +285,40 @@ impl PythLazerHermesClientBuilder {
             self.timeout,
             self.connect_timeout,
             self.channel_capacity,
+            self.request_timeout,
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use {super::*, tokio::net::TcpListener};
+
+    #[tokio::test]
+    async fn fetch_metadata_times_out_when_server_never_responds() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        // Accept connections and hold them open without ever writing a response.
+        #[allow(clippy::disallowed_methods, reason = "test helper")]
+        let server = tokio::spawn(async move {
+            let mut connections = Vec::new();
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                connections.push(stream);
+            }
+        });
+
+        let client = PythLazerHermesClientBuilder::new("token".to_owned())
+            .with_endpoints(vec![format!("ws://{addr}").parse().unwrap()])
+            .with_request_timeout(Duration::from_millis(200))
+            .build()
+            .unwrap();
+
+        let result = tokio::time::timeout(Duration::from_secs(10), client.fetch_metadata())
+            .await
+            .expect("fetch_metadata must not hang when the server never responds");
+        assert!(result.is_err());
+
+        server.abort();
     }
 }
