@@ -57,7 +57,7 @@ impl ResilientHttpClient {
                 }
                 return Ok(data);
             }
-            Err(err) => warn!(?err, "all requests failed"),
+            Err(err) => warn!(error = format_args!("{err:#}"), "all requests failed"),
         }
 
         if let Some(cache_file_path) = cache_file_path {
@@ -156,7 +156,7 @@ impl ResilientHttpClient {
                         }
                     }
                 }
-                Err(err) => warn!(?err, "failed to fetch data"),
+                Err(err) => warn!(error = format_args!("{err:#}"), "failed to fetch data"),
             }
         }
     }
@@ -178,21 +178,27 @@ impl ResilientHttpClient {
         if self.urls.is_empty() {
             bail!("no urls provided");
         }
+        let f = &f;
         let mut futures = self
             .urls
             .iter()
             .map(|url| {
-                Box::pin(
-                    self.fetch_from_single_url_with_retry(limit_by_update_interval, || {
-                        f(self, url)
-                    }),
-                )
+                Box::pin(async move {
+                    let result = self
+                        .fetch_from_single_url_with_retry(limit_by_update_interval, || f(self, url))
+                        .await;
+                    (url, result)
+                })
             })
             .collect::<FuturesUnordered<_>>();
-        while let Some(result) = futures.next().await {
+        while let Some((url, result)) = futures.next().await {
             match result {
                 Ok(output) => return Ok(output),
-                Err(err) => warn!("request failed: {:?}", err),
+                Err(err) => warn!(
+                    %url,
+                    error = format_args!("{err:#}"),
+                    "request failed, giving up on url"
+                ),
             }
         }
 
@@ -212,7 +218,18 @@ impl ResilientHttpClient {
         if limit_by_update_interval {
             backoff.max_elapsed_time = Some(self.update_interval);
         }
-        retry_notify(backoff, f, |e, _| warn!(?e, "operation failed, will retry")).await
+        // Log-level alerts count WARN lines, so a blip the backoff absorbs
+        // stays below WARN; the caller warns once a url gives up. `{err:#}`
+        // keeps the context chain without the per-attempt backtrace that the
+        // Debug form carries under RUST_BACKTRACE.
+        retry_notify(backoff, f, |err, retry_in| {
+            info!(
+                error = format_args!("{err:#}"),
+                ?retry_in,
+                "request failed, will retry"
+            );
+        })
+        .await
     }
 }
 
