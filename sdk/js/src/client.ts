@@ -5,6 +5,7 @@ import { dummyLogger } from "ts-log";
 import {
   DEFAULT_METADATA_SERVICE_URL,
   DEFAULT_PRICE_SERVICE_URL,
+  DEFAULT_REQUEST_TIMEOUT_MS,
 } from "./constants.js";
 import type {
   LatestPriceRequest,
@@ -57,13 +58,33 @@ export type LazerClientConfig = {
   metadataServiceUrl?: string;
   priceServiceUrl?: string;
   logger?: Logger;
+  /**
+   * Timeout in milliseconds for each HTTP request (`getSymbols`,
+   * `getLatestPrice`, `getPrice`). Defaults to `DEFAULT_REQUEST_TIMEOUT_MS`
+   * (15 s) when the field is left out. Set it to `undefined` explicitly to
+   * turn the timeout off.
+   */
+  requestTimeoutMs?: number | undefined;
   webSocketPoolConfig: WebSocketPoolConfig;
+};
+
+/**
+ * Per-call options for the HTTP methods (`getSymbols`, `getLatestPrice`, `getPrice`).
+ */
+export type RequestOptions = {
+  /**
+   * Aborts the request when signalled. If the client has a
+   * `requestTimeoutMs`, the request aborts on whichever comes first: this
+   * signal or the timeout.
+   */
+  signal?: AbortSignal;
 };
 
 type PythLazerClientConstructorOpts = {
   logger: Logger;
   metadataServiceUrl: string;
   priceServiceUrl: string;
+  requestTimeoutMs: number | undefined;
   token: string;
   wsp: WebSocketPool;
 };
@@ -72,6 +93,7 @@ export class PythLazerClient {
   private logger: PythLazerClientConstructorOpts["logger"];
   private metadataServiceUrl: PythLazerClientConstructorOpts["metadataServiceUrl"];
   private priceServiceUrl: PythLazerClientConstructorOpts["priceServiceUrl"];
+  private requestTimeoutMs: PythLazerClientConstructorOpts["requestTimeoutMs"];
   private token: PythLazerClientConstructorOpts["token"];
   private wsp: PythLazerClientConstructorOpts["wsp"];
 
@@ -79,12 +101,14 @@ export class PythLazerClient {
     logger,
     metadataServiceUrl,
     priceServiceUrl,
+    requestTimeoutMs,
     token,
     wsp,
   }: PythLazerClientConstructorOpts) {
     this.logger = logger;
     this.metadataServiceUrl = metadataServiceUrl;
     this.priceServiceUrl = priceServiceUrl;
+    this.requestTimeoutMs = requestTimeoutMs;
     this.token = token;
     this.wsp = wsp;
   }
@@ -130,6 +154,11 @@ export class PythLazerClient {
       config.priceServiceUrl ?? DEFAULT_PRICE_SERVICE_URL
     ).replace(/\/+$/, "");
     const logger = config.logger ?? dummyLogger;
+    // A missing field gets the default; an explicit `undefined` disables the timeout.
+    const requestTimeoutMs =
+      "requestTimeoutMs" in config
+        ? config.requestTimeoutMs
+        : DEFAULT_REQUEST_TIMEOUT_MS;
 
     try {
       throwIfAborted();
@@ -151,6 +180,7 @@ export class PythLazerClient {
         logger,
         metadataServiceUrl,
         priceServiceUrl,
+        requestTimeoutMs,
         token,
         wsp,
       });
@@ -300,7 +330,8 @@ export class PythLazerClient {
   }
 
   /**
-   * Private helper method to make authenticated HTTP requests with Bearer token
+   * Private helper method to make authenticated HTTP requests with Bearer token.
+   * Aborts on `options.signal` or after `requestTimeoutMs`, whichever comes first.
    * @param url - The URL to fetch
    * @param options - Additional fetch options
    * @returns Promise resolving to the fetch Response
@@ -309,6 +340,14 @@ export class PythLazerClient {
     url: string,
     options: RequestInit = {},
   ): Promise<globalThis.Response> {
+    const signals: AbortSignal[] = [];
+    if (options.signal) {
+      signals.push(options.signal);
+    }
+    if (this.requestTimeoutMs !== undefined) {
+      signals.push(AbortSignal.timeout(this.requestTimeoutMs));
+    }
+
     // Handle all possible types of headers (Headers object, array, or plain object)
     const headers = new Headers(options.headers);
     headers.set(
@@ -319,15 +358,20 @@ export class PythLazerClient {
     return fetch(url, {
       ...options,
       headers,
+      signal: signals.length > 0 ? AbortSignal.any(signals) : null,
     });
   }
 
   /**
    * Queries the symbols endpoint to get available price feed symbols.
    * @param params - Optional query parameters to filter symbols
+   * @param options - Optional per-call options, such as an abort signal
    * @returns Promise resolving to array of symbol information
    */
-  async getSymbols(params?: SymbolsQueryParams): Promise<SymbolResponse[]> {
+  async getSymbols(
+    params?: SymbolsQueryParams,
+    options?: RequestOptions,
+  ): Promise<SymbolResponse[]> {
     const url = new URL(`${this.metadataServiceUrl}/v1/symbols`);
 
     if (params?.query) {
@@ -338,7 +382,9 @@ export class PythLazerClient {
     }
 
     try {
-      const response = await this.authenticatedFetch(url.toString());
+      const response = await this.authenticatedFetch(url.toString(), {
+        signal: options?.signal ?? null,
+      });
       if (!response.ok) {
         throw new Error(
           `HTTP error! status: ${String(response.status)} - ${await response.text()}`,
@@ -355,10 +401,12 @@ export class PythLazerClient {
   /**
    * Queries the latest price endpoint to get current price data.
    * @param params - Parameters for the latest price request
+   * @param options - Optional per-call options, such as an abort signal
    * @returns Promise resolving to the current price data
    */
   async getLatestPrice(
     params: LatestPriceRequest,
+    options?: RequestOptions,
   ): Promise<PriceUpdateResponse> {
     const url = `${this.priceServiceUrl}/v1/latest_price`;
 
@@ -371,6 +419,7 @@ export class PythLazerClient {
           "Content-Type": "application/json",
         },
         method: "POST",
+        signal: options?.signal ?? null,
       });
       if (!response.ok) {
         throw new Error(
@@ -388,9 +437,13 @@ export class PythLazerClient {
   /**
    * Queries the price endpoint to get historical price data at a specific timestamp.
    * @param params - Parameters for the price request including timestamp
+   * @param options - Optional per-call options, such as an abort signal
    * @returns Promise resolving to the price data at the specified time
    */
-  async getPrice(params: PriceRequest): Promise<PriceUpdateResponse> {
+  async getPrice(
+    params: PriceRequest,
+    options?: RequestOptions,
+  ): Promise<PriceUpdateResponse> {
     const url = `${this.priceServiceUrl}/v1/price`;
 
     try {
@@ -402,6 +455,7 @@ export class PythLazerClient {
           "Content-Type": "application/json",
         },
         method: "POST",
+        signal: options?.signal ?? null,
       });
       if (!response.ok) {
         throw new Error(

@@ -10,6 +10,7 @@ import {
 
 import type { JsonOrBinaryResponse, LazerClientConfig } from "../client.js";
 import { PythLazerClient } from "../client.js";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../constants.js";
 import type { Request, SymbolResponse } from "../protocol.js";
 import {
   BINARY_UPDATE_FORMAT_MAGIC_LE,
@@ -903,6 +904,199 @@ describe("PythLazerClient", () => {
             timestamp: 1_234_567_890,
           }),
         ).rejects.toThrow("Failed to fetch price");
+      });
+    });
+
+    describe("HTTP abort signals", () => {
+      // Mimics fetch: never resolves on its own, rejects with the signal's
+      // reason once the signal aborts.
+      const hangUntilAborted = (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+          if (!signal) {
+            return;
+          }
+          signal.addEventListener("abort", () => {
+            reject(signal.reason as Error);
+          });
+        });
+
+      const createWithTimeout = (requestTimeoutMs: number | undefined) =>
+        PythLazerClient.create({
+          requestTimeoutMs,
+          token: "test-token",
+          webSocketPoolConfig: {},
+        });
+
+      it("should pass a signal that follows the caller's signal to fetch", async () => {
+        mockFetch.mockResolvedValueOnce(
+          new Response(JSON.stringify([]), { status: 200 }),
+        );
+        const controller = new AbortController();
+
+        await client.getSymbols(undefined, { signal: controller.signal });
+
+        const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+        expect(options.signal).toBeInstanceOf(AbortSignal);
+        expect(options.signal?.aborted).toBe(false);
+        controller.abort();
+        expect(options.signal?.aborted).toBe(true);
+      });
+
+      it("should set a timeout signal by default", async () => {
+        mockFetch.mockResolvedValueOnce(
+          new Response(JSON.stringify([]), { status: 200 }),
+        );
+        const timeoutSpy = spyOn(AbortSignal, "timeout");
+
+        await client.getSymbols();
+
+        expect(timeoutSpy).toHaveBeenCalledWith(DEFAULT_REQUEST_TIMEOUT_MS);
+        expect(DEFAULT_REQUEST_TIMEOUT_MS).toBe(15_000);
+        const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+        expect(options.signal).toBeInstanceOf(AbortSignal);
+        timeoutSpy.mockRestore();
+      });
+
+      it("should set no signal when requestTimeoutMs is explicitly undefined", async () => {
+        const noTimeoutClient = await createWithTimeout(undefined);
+        mockFetch.mockResolvedValueOnce(
+          new Response(JSON.stringify([]), { status: 200 }),
+        );
+        const timeoutSpy = spyOn(AbortSignal, "timeout");
+
+        await noTimeoutClient.getSymbols();
+
+        expect(timeoutSpy).not.toHaveBeenCalled();
+        const [, options] = mockFetch.mock.calls[0] as [string, RequestInit];
+        expect(options.signal).toBeNull();
+        timeoutSpy.mockRestore();
+      });
+
+      it("should abort getSymbols() after requestTimeoutMs", async () => {
+        const fastClient = await createWithTimeout(20);
+        mockFetch.mockImplementationOnce(hangUntilAborted);
+
+        await expect(fastClient.getSymbols()).rejects.toThrow(
+          "Failed to fetch symbols",
+        );
+      });
+
+      it("should abort getLatestPrice() and getPrice() after requestTimeoutMs", async () => {
+        const fastClient = await createWithTimeout(20);
+        mockFetch.mockImplementation(hangUntilAborted);
+        const request = {
+          channel: "real_time" as const,
+          formats: ["evm" as const],
+          ignoreInvalidFeeds: true,
+          priceFeedIds: [1],
+          properties: ["price" as const],
+        };
+
+        await expect(fastClient.getLatestPrice(request)).rejects.toThrow(
+          "Failed to fetch latest price",
+        );
+        await expect(
+          fastClient.getPrice({ ...request, timestamp: 1_234_567_890 }),
+        ).rejects.toThrow("Failed to fetch price");
+      });
+
+      it("should still time out when a per-call signal is passed and never aborts", async () => {
+        const fastClient = await createWithTimeout(20);
+        mockFetch.mockImplementationOnce(hangUntilAborted);
+        const controller = new AbortController();
+
+        await expect(
+          fastClient.getSymbols(undefined, { signal: controller.signal }),
+        ).rejects.toThrow("Failed to fetch symbols");
+        expect(controller.signal.aborted).toBe(false);
+      });
+
+      it("should abort on the per-call signal before a long timeout", async () => {
+        const slowClient = await createWithTimeout(60_000);
+        mockFetch.mockImplementationOnce(hangUntilAborted);
+        const controller = new AbortController();
+
+        const pending = slowClient.getSymbols(undefined, {
+          signal: controller.signal,
+        });
+        controller.abort(new Error("caller aborted"));
+
+        await expect(pending).rejects.toThrow(
+          "Failed to fetch symbols: caller aborted",
+        );
+      });
+
+      it("should abort getSymbols() when the per-call signal fires", async () => {
+        mockFetch.mockImplementationOnce(hangUntilAborted);
+        const controller = new AbortController();
+
+        const pending = client.getSymbols(undefined, {
+          signal: controller.signal,
+        });
+        controller.abort(new Error("caller aborted"));
+
+        await expect(pending).rejects.toThrow(
+          "Failed to fetch symbols: caller aborted",
+        );
+      });
+
+      it("should forward the per-call signal for getLatestPrice()", async () => {
+        mockFetch.mockImplementationOnce(hangUntilAborted);
+        const controller = new AbortController();
+
+        const pending = client.getLatestPrice(
+          {
+            channel: "real_time",
+            formats: ["evm"],
+            ignoreInvalidFeeds: true,
+            priceFeedIds: [1],
+            properties: ["price"],
+          },
+          { signal: controller.signal },
+        );
+        controller.abort(new Error("caller aborted"));
+
+        await expect(pending).rejects.toThrow(
+          "Failed to fetch latest price: caller aborted",
+        );
+      });
+
+      it("should forward the per-call signal for getPrice()", async () => {
+        mockFetch.mockImplementationOnce(hangUntilAborted);
+        const controller = new AbortController();
+
+        const pending = client.getPrice(
+          {
+            channel: "real_time",
+            formats: ["evm"],
+            ignoreInvalidFeeds: true,
+            priceFeedIds: [1],
+            properties: ["price"],
+            timestamp: 1_234_567_890,
+          },
+          { signal: controller.signal },
+        );
+        controller.abort(new Error("caller aborted"));
+
+        await expect(pending).rejects.toThrow(
+          "Failed to fetch price: caller aborted",
+        );
+      });
+
+      it("should reject right away when the per-call signal is already aborted", async () => {
+        mockFetch.mockImplementationOnce((url: unknown, init?: RequestInit) => {
+          if (init?.signal?.aborted) {
+            return Promise.reject(init.signal.reason as Error);
+          }
+          return hangUntilAborted(url, init);
+        });
+
+        await expect(
+          client.getSymbols(undefined, {
+            signal: AbortSignal.abort(new Error("already aborted")),
+          }),
+        ).rejects.toThrow("Failed to fetch symbols: already aborted");
       });
     });
   });

@@ -4,6 +4,8 @@ export const SOLANA_LAZER_STORAGE_ID =
   "3rdJbqfnagQ4yx9HXJViD4zc4xpiSqmFsKpPuSCQVyQL";
 export const DEFAULT_METADATA_SERVICE_URL = "https://pyth.dourolabs.app";
 export const DEFAULT_PRICE_SERVICE_URL = "https://pyth-lazer-0.dourolabs.app";
+/** Default `requestTimeoutMs` for the client's HTTP requests: 15 seconds. */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 /**
  * Default stream endpoints, round-robined across the pool's connections when
  * the caller does not supply their own `urls`. These are redundant router
