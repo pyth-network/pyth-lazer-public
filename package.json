@@ -44,6 +44,8 @@
     "@pulumi/pulumi": "3.280.0",
     "@pythnetwork/entropy-sdk-solidity": "2.2.1",
     "@pythnetwork/pyth-solana-receiver": "0.17.0",
+    "@raycast/api": "2.16.2",
+    "@raycast/utils": "2.3.3",
     "@react-hookz/web": "26.1.0",
     "@shadcn/react": "0.3.1",
     "@solana/buffer-layout": "4.0.1",
