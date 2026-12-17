@@ -271,6 +271,7 @@
         "apps/developer-hub/scripts/**",
         "contracts/solana/scripts/**",
         "packages/api-client/scripts/**",
+        "packages/pyth-authz-wasm/scripts/**",
         "pulumi/**"
       ],
       "linter": {
