@@ -6,35 +6,54 @@ const end = now / 1000;
 const day = 86_400;
 const monthStart = Date.parse("2026-02-28T12:00:00Z") / 1000;
 
-it("uses separate UTC cutoffs, clamps month ends and ignores out-of-window bars", async () => {
-  const request = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-    Response.json({
-      h: [99, 80, 60, 45, 50, 100],
-      l: [0, 10, 20, 30, 35, 1],
-      o: [1, 1, 1, 1, 1, 1],
-      s: "ok",
-      t: [
-        monthStart - 300,
-        monthStart,
-        end - 7 * day,
-        end - day,
-        end,
-        end + 300,
-      ],
-    }),
-  );
+/** Candles at `rows` of time, high and low. */
+function candles(...rows: [number, number, number][]) {
+  return Response.json({
+    c: rows.map(() => 1),
+    h: rows.map(([, high]) => high),
+    l: rows.map(([, , low]) => low),
+    o: rows.map(() => 1),
+    s: "ok",
+    t: rows.map(([time]) => time),
+  });
+}
+
+it("reads 1d from five-minute candles and longer ranges from hourly ones, within UTC cutoffs", async () => {
+  const request = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      candles([end - day - 300, 99, 0], [end - day, 45, 30], [end, 50, 35]),
+    )
+    .mockResolvedValueOnce(
+      candles(
+        [monthStart - 3600, 99, 0],
+        [monthStart, 80, 10],
+        [end - 7 * day, 60, 20],
+        [end, 50, 35],
+        [end + 3600, 100, 1],
+      ),
+    );
   try {
     expect(await loadPriceRanges("Crypto.BTC/USD", now)).toEqual({
       "1d": { high: 50, low: 30 },
       "1M": { high: 80, low: 10 },
       "7d": { high: 60, low: 20 },
     });
-    expect(request).toHaveBeenCalledTimes(1);
-    const url = new URL(String(request.mock.calls[0]?.[0]));
-    expect(url.searchParams.get("symbol")).toBe("Crypto.BTC/USD");
-    expect(url.searchParams.get("from")).toBe(String(monthStart));
-    expect(url.searchParams.get("to")).toBe(String(end));
-    expect(url.searchParams.get("split_adjusted")).toBe("true");
+    expect(
+      request.mock.calls.map(([url]) =>
+        Object.fromEntries(new URL(String(url)).searchParams),
+      ),
+    ).toEqual(
+      [
+        { from: end - day, resolution: "5" },
+        { from: monthStart, resolution: "60" },
+      ].map(({ from, resolution }) => ({
+        from: String(from),
+        resolution,
+        split_adjusted: "true",
+        symbol: "Crypto.BTC/USD",
+        to: String(end),
+      })),
+    );
   } finally {
     request.mockRestore();
   }
@@ -42,11 +61,11 @@ it("uses separate UTC cutoffs, clamps month ends and ignores out-of-window bars"
 
 it("leaves quiet windows empty and rejects mismatched candle arrays", async () => {
   const request = spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(candles())
+    .mockResolvedValueOnce(candles([end - 2 * day, 7, 3]))
+    .mockResolvedValueOnce(candles())
     .mockResolvedValueOnce(
-      Response.json({ h: [7], l: [3], o: [5], s: "ok", t: [end - 2 * day] }),
-    )
-    .mockResolvedValueOnce(
-      Response.json({ h: [7], l: [], o: [5], s: "ok", t: [end] }),
+      Response.json({ c: [5], h: [7], l: [], o: [5], s: "ok", t: [end] }),
     );
   try {
     const ranges = await loadPriceRanges("A", now);

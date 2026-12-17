@@ -1,6 +1,7 @@
 import { afterAll, expect, it, spyOn } from "bun:test";
 import { loadHistory } from "../src/history";
 import { PriceSeries } from "../src/priceSeries";
+import { windows } from "../src/timeframe";
 
 const now = 1_800_000_000_000;
 const row = {
@@ -66,7 +67,7 @@ it("does not present history alone as a live quote", () => {
   expect(prices.chart(now).points.map((p) => p.value)).toEqual([111, 109]);
 });
 
-it("requests one-minute slices for 5m and uses timed candle opens for longer charts", async () => {
+it("requests one-minute slices for 5m and traces candles for longer charts", async () => {
   const { chartHistory } = await import("../src/history");
   const feeds = [{ pyth_lazer_id: 1, symbol: "Crypto.BTC/USD" }];
   const signal = new AbortController().signal;
@@ -83,21 +84,39 @@ it("requests one-minute slices for 5m and uses timed candle opens for longer cha
         Number(params.get("start_timestamp")),
     ).toBe(60_000_000);
   }
-  for (const [frame, resolution] of [
-    ["1h", "1"],
-    ["24h", "5"],
+  for (const [frame, resolution, step] of [
+    ["1h", "1", 60_000],
+    ["24h", "15", 900_000],
   ] as const) {
+    const times = [now - 2 * step, now - step / 2];
     request.mockResolvedValueOnce(
       Response.json({
-        h: [130],
-        l: [128],
-        o: [129],
+        c: [129.5, 127],
+        h: [130, 131],
+        l: [128, 126],
+        o: [129, 129.5],
         s: "ok",
-        t: [now / 1000 - 900],
+        t: times.map((time) => time / 1000),
       }),
     );
     const points = await chartHistory(frame, feeds)([1], now, signal);
-    expect(points).toEqual([{ id: 1, time: now - 900_000, value: 129 }]);
+    // A rising candle dips first and a falling one peaks first.
+    expect(points.map(({ value }) => value)).toEqual([
+      129, 128, 130, 129.5, 129.5, 131, 126, 127,
+    ]);
+    expect(points[0]?.time).toBe(now - 2 * step);
+    expect(points[4]?.time).toBe(now - step / 2);
+    const ordered = points.map(({ time }) => time);
+    expect(ordered).toEqual(ordered.toSorted((a, b) => a - b));
+    expect(new Set(ordered).size).toBe(8);
+    expect(points.at(-1)?.time).toBeLessThan(now);
+    // The change starts from an open, so a candle leaves the window in one piece.
+    const series = new PriceSeries(frame);
+    series.backfill(points);
+    const later = now - 2 * step + windows[frame].span;
+    series.add(later, 129.5);
+    expect(series.chart(later).change).toBe("+0.39%");
+    expect(series.chart(later + 1).change).toBe("0.00%");
     expect(
       new URL(String(request.mock.calls.at(-1)?.[0])).searchParams.get(
         "resolution",

@@ -1,6 +1,7 @@
 import { DEFAULT_METADATA_SERVICE_URL } from "@pythnetwork/pyth-lazer-sdk";
 import { z } from "zod";
 import { scalePrice } from "./latestPrices";
+import type { Quote } from "./priceSeries";
 import { pythFetch } from "./pythFetch";
 import type { Timeframe } from "./timeframe";
 import { minute, windows } from "./timeframe";
@@ -36,7 +37,7 @@ export async function loadHistory(
     z.object({ data: z.array(z.unknown()) }),
     AbortSignal.any([signal, AbortSignal.timeout(4000)]),
   );
-  const ticks = [];
+  const ticks: (Quote & { id: number })[] = [];
   for (const row of page?.data ?? []) {
     const result = RowSchema.safeParse(row);
     if (result.success) {
@@ -65,14 +66,15 @@ export async function loadHistory(
 
 const Candles = z
   .object({
+    c: z.array(z.number()),
     h: z.array(z.number()),
     l: z.array(z.number()),
     o: z.array(z.number()),
     s: z.literal("ok"),
     t: z.array(z.int()),
   })
-  .refine(({ h, l, o, t }) =>
-    [h, l, o].every((column) => column.length === t.length),
+  .refine(({ c, h, l, o, t }) =>
+    [c, h, l, o].every((column) => column.length === t.length),
   );
 
 /** Split-adjusted candles that start within `from` and `to`, all in Unix seconds. */
@@ -99,14 +101,20 @@ export async function loadCandles(
     return [];
   }
   return bars.t.flatMap((time, index) => {
-    const [high, low, open] = [bars.h[index], bars.l[index], bars.o[index]];
-    return high === undefined ||
+    const [close, high, low, open] = [
+      bars.c[index],
+      bars.h[index],
+      bars.l[index],
+      bars.o[index],
+    ];
+    return close === undefined ||
+      high === undefined ||
       low === undefined ||
       open === undefined ||
       time < from ||
       time > to
       ? []
-      : [{ high, low, open, time }];
+      : [{ close, high, low, open, time }];
   });
 }
 
@@ -132,11 +140,21 @@ export function chartHistory(
                 step / minute,
                 AbortSignal.any([signal, AbortSignal.timeout(5000)]),
               );
-              return candles.map(({ open, time }) => ({
-                id,
-                time: time * 1000,
-                value: open,
-              }));
+              return candles.flatMap(({ open, high, low, close, time }) => {
+                const start = time * 1000;
+                const quarter = Math.min(step, now - start) / 4;
+                // The usual guess at the order in a candle, since it doesn't record one.
+                const path =
+                  close >= open
+                    ? [open, low, high, close]
+                    : [open, high, low, close];
+                return path.map((value, index) => ({
+                  candle: start,
+                  id,
+                  time: start + index * quarter,
+                  value,
+                }));
+              });
             });
     const results = await Promise.allSettled(requests);
     return results.flatMap((result) =>

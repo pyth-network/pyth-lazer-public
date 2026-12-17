@@ -87,6 +87,29 @@ it("streams fast feeds immediately and retries only rejected IDs at slower rates
   await waitFor(() => expect(local.connections()).toBe(0));
 });
 
+it("follows a market as it closes and reopens", async () => {
+  function session(subscriptionId: number, marketSession: string) {
+    const { parsed, ...update } = tick(subscriptionId, { 1: "100" });
+    const priceFeeds = parsed.priceFeeds.map((feed) => ({
+      ...feed,
+      marketSession,
+    }));
+    return { ...update, parsed: { ...parsed, priceFeeds } };
+  }
+  await using local = fixture(({ subscriptionId }) => [
+    { subscriptionId, type: "subscribed" },
+    session(subscriptionId, "closed"),
+  ]);
+  const closed = () => local.stream.snapshot(Date.now()).charts[0]?.closed;
+  await waitFor(() => expect(closed()).toBe(true));
+  expect(local.requests[0]?.properties).toContain("marketSession");
+  const open = local.requests.find(({ priceFeedIds }) =>
+    priceFeedIds.includes(1),
+  );
+  local.send(session(open?.subscriptionId ?? 0, "preMarket"));
+  await waitFor(() => expect(closed()).toBe(false));
+});
+
 it("stops after the slowest channel and keeps errors free of server text", async () => {
   await using local = fixture(({ subscriptionId }) => [
     {

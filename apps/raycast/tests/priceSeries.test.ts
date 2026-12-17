@@ -50,7 +50,7 @@ it("rolls longer windows forward without treating candle intervals as outages", 
   for (const [frame, span, step] of [
     ["5m", 300_000, 1000],
     ["1h", 3_600_000, 60_000],
-    ["24h", 86_400_000, 300_000],
+    ["24h", 86_400_000, 900_000],
   ] as const) {
     const series = new PriceSeries(frame);
     series.backfill([

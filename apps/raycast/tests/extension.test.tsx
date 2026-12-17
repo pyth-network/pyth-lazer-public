@@ -447,6 +447,13 @@ it("labels prices with their actual channel, quote currency, change and freshnes
     title: "EUR/JPY",
   });
   expect(
+    chartLabels("FX.EUR/USD", { ...quote, closed: true, stale: true })
+      .accessories[1],
+  ).toMatchObject({ text: "Closed" });
+  expect(
+    chartLabels("FX.EUR/USD", { ...quote, closed: true }).accessories[1],
+  ).toMatchObject({ text: { value: "+0.14%" } });
+  expect(
     chartLabels("Crypto.PYTH/USD", {
       ...quote,
       change: "-1.10%",
@@ -603,20 +610,25 @@ it("only resets corrupt storage after confirmation", async () => {
 it("shows cached ranges at once and flags a refresh that failed", async () => {
   const { PriceDetail } = await import("../src/PriceDetail");
   const { PriceSeries } = await import("../src/priceSeries");
-  const request = spyOn(globalThis, "fetch")
-    .mockResolvedValueOnce(
+  const request = spyOn(globalThis, "fetch");
+  // One request for the five-minute candles and one for the hourly ones.
+  for (let index = 0; index < 2; index++) {
+    request.mockResolvedValueOnce(
       Response.json({
+        c: [500],
         h: [900],
         l: [100],
         o: [500],
         s: "ok",
         t: [Math.floor(Date.now() / 1000)],
       }),
-    )
-    .mockRejectedValueOnce(new Error("offline"));
+    );
+  }
+  request.mockRejectedValue(new Error("offline"));
   const quote = {
     ...new PriceSeries().chart(Date.now()),
     channel: undefined,
+    closed: undefined,
     id: 1,
     issue: undefined,
     pending: false,
