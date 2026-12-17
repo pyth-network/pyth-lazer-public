@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "lib": ["dom", "esnext"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["bun", "react"]
+  },
+  "extends": "@cprussin/tsconfig/base.json",
+  "include": ["src", "tests"]
+}
