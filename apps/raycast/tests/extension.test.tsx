@@ -13,13 +13,13 @@ import {
   search,
   storage,
   submit,
+  toast,
 } from "./raycastHost";
 
 const raycast = await import("@raycast/api");
 const { default: LivePrices } = await import("../src/live-prices");
 const { default: Prices } = await import("../src/widgets/prices");
 const { default: Watchlists } = await import("../src/watchlists");
-const { default: openPythSettings } = await import("../src/settings");
 const { WatchlistForm } = await import("../src/WatchlistForm");
 const { readWatchlists } = await import("../src/watchlistStore");
 
@@ -411,9 +411,15 @@ it("keeps saved feeds that the current key can’t access", async () => {
   }
 });
 
-it("opens the extension settings from its own command", async () => {
-  await openPythSettings();
-  expect(openSettings).toHaveBeenCalledTimes(1);
+it("says so when another command can’t be opened", async () => {
+  await using _ = live({ 1: "100", 2: "200" });
+  launch.mockRejectedValueOnce(new Error("Command is disabled"));
+  const { findAllByText } = render(<LivePrices />);
+  const [manage] = await findAllByText("Manage Watchlists");
+  await act(async () => manage?.click());
+  expect(toast).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Couldn’t open Manage Watchlists" }),
+  );
 });
 
 it("labels prices with their actual channel, quote currency, change and freshness", async () => {

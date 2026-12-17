@@ -16,6 +16,7 @@ export const edit = {
   feeds: mock<(feeds: string[]) => void>(),
   name: mock<(name: string) => void>(),
 };
+export const toast = mock((_options: { title: string }) => Promise.resolve());
 export const pop = mock(() => undefined);
 export const confirmReset = mock(async () => true);
 export const search = mock<(query: string) => void>();
@@ -23,7 +24,7 @@ afterEach(() => {
   cleanup();
   storage.value = undefined;
   cache.clear();
-  for (const spy of [openSettings, launch, pop]) {
+  for (const spy of [openSettings, launch, pop, toast]) {
     spy.mockClear();
   }
   submit.mockReset();
@@ -183,7 +184,7 @@ mock.module("@raycast/api", () => ({
   OAuth: {},
   open: () => Promise.resolve(),
   openExtensionPreferences: openSettings,
-  showToast: () => Promise.resolve(),
+  showToast: toast,
   Toast: { Style: { Failure: "failure", Success: "success" } },
   useNavigation: () => ({ pop }),
   Widget: {
