@@ -59,7 +59,7 @@ Requested feeds that return no price are listed in `missing_feed_ids` (e.g. feed
 | Parameter | Type | Required | Notes |
 |-----------|------|----------|-------|
 | `query` | string | No | Text filter (e.g., "BTC", "gold") |
-| `asset_type` | enum | No | crypto, crypto-index, crypto-redemption-rate, fx, equity, metal, rates, interest-rate, nav, commodity, funding-rate, eco, kalshi |
+| `asset_type` | enum | No | crypto, crypto-index, crypto-redemption-rate, fx, equity, metal, rates, interest-rate, nav, commodity, funding-rate, eco, kalshi, custom, compute |
 | `instrument_type` | enum | No | spot, future, perp, rate, index, nav |
 | `symbol_chain_id` | string | No | All contracts of one futures chain, e.g. `VX` |
 | `include_inactive` | boolean | No | Default false: retired feeds are hidden |
